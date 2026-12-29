@@ -1,0 +1,958 @@
+# Cloudoc Windows 클라이언트 UIA 로케이터 (중앙 관리)
+#
+# ★ AutomationId 는 이 파일에만 존재한다. 테스트 코드/Page Object 에는 쓰지 않는다.
+#   제품 업데이트로 값이 바뀌면 이 파일만 고친다.
+#
+# 규칙
+#   - 좌표/이미지를 쓰지 않는다. control_type / name / automation_id / class_name 만 사용한다.
+#   - 아는 정보는 전부 적는다. 탐색 엔진이 아래 순서로 자동 fallback 한다.
+#       1) automation_id + control_type
+#       2) automation_id
+#       3) name + control_type
+#       4) name 접두 + control_type      "반출 신청" -> "반출 신청(X)..."
+#       5) 정규화 이름 스캔               니모닉 "(X)" / 말줄임 "..." / 공백 무시
+#       6) name_re + control_type
+#       7) class_name + control_type
+#     즉 candidates 를 여러 개 둘 필요는 없다. 구조 자체가 다른 경우에만 나눈다.
+#   - 끝내 못 찾으면 그 시점 UI tree 와 주변 요소가 로그/증적에 자동으로 남는다.
+#
+# 값 안의 {name} 등은 런타임 파라미터로 치환된다({name_re} 는 정규식 이스케이프).
+# scope: desktop(최상위 창 전역) | window(현재 앱 창 하위, 기본값)
+#
+# 실측 방법:  python scripts/inspect_uia.py --menu --file "보고서.docx"
+#             python scripts/inspect_uia.py --suggest --dialog
+
+explorer:
+  # 실측(호스트 ClouDoc 3.235 / VM 3.234 / Windows 11): ClouDoc 은 보안 드라이브(Z: 개인문서함 등)를
+  # 마운트하고, "탐색기" 는 Windows 파일 탐색기(CabinetWClass)다.
+  # 반출 신청은 셸 컨텍스트 메뉴 -> 별도 프로세스(PlusXprt.exe "Export Module").
+  # {app_title_re} 는 settings.yaml 의 windows.app.window_title_re 값으로 치환된다.
+  window:
+    candidates:
+      - { control_type: Window, name_re: "{app_title_re}", class_name: CabinetWClass, scope: desktop }
+      - { control_type: Window, name_re: "{app_title_re}", scope: desktop }
+      - { control_type: Pane, name_re: "{app_title_re}", scope: desktop }
+
+  file_list:
+    candidates:
+      # Windows 11 탐색기
+      - { control_type: List, name: "항목 보기", class_name: UIItemsView }
+      - { control_type: List, class_name: UIItemsView }
+      # Windows 10 탐색기 / 자체 Win32 목록
+      - { control_type: List, class_name: SysListView32 }
+      - { control_type: DataGrid, class_name: SysListView32 }
+      - { control_type: List }
+      - { control_type: Tree }
+
+  # 주의: 탐색기 항목의 AutomationId 는 화면상 인덱스('0','1','2'...)다.
+  #       위치가 바뀌면 다른 파일을 가리키므로 절대 ID 로 찾지 않는다. 이름으로만 찾는다.
+  file_item:
+    candidates:
+      - { control_type: ListItem, name: "{name}", class_name: UIItem }
+      - { control_type: ListItem, name: "{name}" }
+      - { control_type: DataItem, name: "{name}" }
+      - { control_type: TreeItem, name: "{name}" }
+
+  file_item_any:
+    candidates:
+      - { control_type: ListItem }
+      - { control_type: DataItem }
+      - { control_type: TreeItem }
+
+context_menu:
+  # 실측: Windows 탐색기 셸 컨텍스트 메뉴는 최상위 팝업(#32768)으로 뜬다.
+  menu:
+    candidates:
+      - { control_type: Menu, scope: desktop }
+      - { class_name: "#32768", scope: desktop }
+      - { control_type: Menu, scope: window }
+      - { control_type: Pane, class_name: Popup, scope: desktop }
+
+  item_any:
+    control_type: MenuItem
+
+  # 표시 이름으로 찾을 때(니모닉/말줄임은 엔진이 흡수한다)
+  item:
+    control_type: MenuItem
+    name: "{name}"
+
+  # --- 논리 액션 -> 실제 메뉴 항목 -------------------------------------
+  # 테스트는 이 키("export_request")만 알면 된다.
+  #
+  # ★ automation_id_stable: false
+  #   셸 컨텍스트 메뉴의 command ID 는 메뉴를 만들 때마다 동적 할당된다.
+  #   실측: 같은 메뉴를 연속으로 두 번 열었더니 다른 셸 확장이 늦게 로드되면서
+  #         '열기(O)' 가 31246 -> 31256 으로 밀렸다.
+  #   이런 ID 로 찾으면 "못 찾는" 게 아니라 "엉뚱한 항목을 실행"할 수 있다.
+  #   그래서 값은 참고로만 남기고 탐색에는 Name 을 쓴다.
+  #   주의: 같은 메뉴에 "외부DRM 반출 신청(D)..." 라는 유사 항목이 있다.
+  #         부분일치로 찾으면 오동작하므로 Name 완전일치(정규화 후)로만 매칭한다.
+  actions:
+    export_request:
+      control_type: MenuItem
+      name: "반출 신청(X)..."          # 실측 확인(호스트 3.235 / VM 3.234 공통)
+      automation_id: "31076"          # 실측값이지만 불안정 -> 탐색에 사용 안 함
+      automation_id_stable: false
+
+    # 참고: 외부DRM 반출은 별개 기능(PoC 범위 밖). 혼동 방지를 위해 정의만 해 둔다.
+    export_request_external_drm:
+      control_type: MenuItem
+      name: "외부DRM 반출 신청(D)..."
+      automation_id: "31102"
+      automation_id_stable: false
+
+    # UNC 경로 복사 — 파일·폴더 우클릭 최상위 항목(10/20 메뉴 덤프에 'UNC 복사(U)'). 클립보드에 UNC 경로를 넣는다
+    unc_copy:
+      control_type: MenuItem
+      name: "UNC 복사(U)"
+
+export_dialog:
+  # 실측: 표준 Win32 다이얼로그(#32770). 대부분의 컨트롤에 숫자 AutomationId 가 있다.
+  window:
+    control_type: Window
+    name: "반출 신청"
+    class_name: "#32770"
+    scope: desktop
+
+  title_text:
+    control_type: TitleBar
+    automation_id: TitleBar
+
+  # --- 입력 ------------------------------------------------------------
+  # 제목(S) - 필수 입력일 수 있어 정의해 둔다(값이 주어질 때만 채운다).
+  request_title_input:
+    control_type: Edit
+    automation_id: "9087"
+    name: "제목(S):"
+
+  # 반출 사유(O)
+  # ControlType 이 버전마다 다르다(실측: VM 3.234=Document, 호스트 3.235=Edit).
+  # AutomationId 와 Name 은 동일하므로 ControlType 을 지정하지 않는다.
+  reason_input:
+    automation_id: "9099"
+    name: "반출 사유(O) :"
+
+  # --- 승인권자 (실측: ComboBox 9310, 항목은 하위 ComboLBox 의 ListItem) ---
+  approver_list:
+    candidates:
+      - { control_type: ComboBox, automation_id: "9310", name: "승인권자(A):" }
+      - { control_type: ComboBox, name: "승인권자(A):" }
+      - { control_type: ComboBox }
+
+  approver_listbox:
+    control_type: List
+    automation_id: ListBox
+    class_name: ComboLBox
+
+  approver_dropdown_button:
+    control_type: Button
+    automation_id: DropDown
+
+  approver_item_any:
+    control_type: ListItem
+
+  approver_item:
+    control_type: ListItem
+    name: "{name}"
+
+  # --- 반출 목록 (실측: 9108 / SysListView32) -----------------------------
+  # ControlType 이 버전마다 다르다(VM 3.234=DataGrid, 호스트 3.235=List).
+  export_list:
+    automation_id: "9108"
+    class_name: SysListView32
+
+  export_list_row:
+    candidates:
+      - { control_type: ListItem }
+      - { control_type: DataItem }
+
+  # 행 안의 셀. 헤더 순서와 1:1 대응한다(이름/크기/경로/보안등급/개인정보).
+  export_list_cell:
+    control_type: Text
+
+  export_list_header_any:
+    control_type: HeaderItem
+
+  export_list_header:
+    control_type: HeaderItem
+    name: "{name}"
+
+  # --- 버튼 (실측: IDOK=1, IDCANCEL=2) ------------------------------------
+  submit_button:
+    control_type: Button
+    automation_id: "1"
+    name: "신청(R)"
+
+  cancel_button:
+    control_type: Button
+    automation_id: "2"
+    name: "취소"
+
+  # --- 신청 후 뜨는 확인/경고 팝업 ---------------------------------------
+  # 실측: 정책 위반 시 "반출 정책에 따라 비밀번호 입력 시에만 반출이 가능합니다..." 가
+  #       별도 최상위 창으로 뜬다. 제목과 클래스가 본 창과 같아서(반출 신청 / #32770)
+  #       '확인 버튼이 있고 신청 버튼이 없는 창' 으로 구분한다.
+  alert_window:
+    control_type: Window
+    class_name: "#32770"
+    scope: desktop
+
+  alert_message:
+    control_type: Text
+
+  alert_ok_button:
+    control_type: Button
+    name: "확인"
+
+  # 팝업의 모든 버튼(확인/예/아니오/취소). 어떤 팝업인지 기록하는 데 쓴다.
+  alert_button_any:
+    control_type: Button
+
+  result_message:
+    candidates:
+      - { control_type: Text, name_re: '.*(완료|성공|실패|오류).*' }
+
+  # --- PoC 범위 밖: 정의만 해 둔다 -----------------------------------------
+  # 나중에 필요해지면 Page Object 에 메서드만 추가하면 된다.
+  # 결재방법 / 반출종류 / 반출기간 / 반출가능한 디스크 / 열람 암호 / 파일 추가
+  options:
+    approval_pre:      { control_type: RadioButton, automation_id: "9226", name: "선결재(D)" }
+    approval_post:     { control_type: RadioButton, automation_id: "9227", name: "후결재(P)" }
+    export_public:     { control_type: RadioButton, automation_id: "9228", name: "공개반출(B)" }
+    export_secure:     { control_type: RadioButton, automation_id: "9229", name: "보안반출(X)" }
+    period_picker:     { control_type: Pane, automation_id: "9014", class_name: SysDateTimePick32 }
+    period_hint:       { control_type: Text, automation_id: "9223" }
+    disk_export:       { control_type: CheckBox, automation_id: "9230", name: "반출 디스크(E)" }
+    disk_removable:    { control_type: CheckBox, automation_id: "9233", name: "이동식 디스크(U)" }
+    disk_fixed:        { control_type: CheckBox, automation_id: "9231", name: "고정 디스크(I)" }
+    disk_network:      { control_type: CheckBox, automation_id: "9234", name: "네트워크 디스크(N)" }
+    disk_cdrom:        { control_type: CheckBox, automation_id: "9232", name: "CD-ROM" }
+    view_password:     { control_type: Edit, automation_id: "9024", name: "열람 암호(W):" }
+    total_size_text:   { control_type: Text, automation_id: "9225" }
+    add_file_button:   { control_type: Button, automation_id: "9237", name: "파일추가(L)" }
+    add_folder_button: { control_type: Button, automation_id: "9236", name: "폴더 추가(F)" }
+    remove_button:     { control_type: Button, automation_id: "9238", name: "제거(V)" }
+
+# ── 링크 공유 신청 창 (실측 2026-09-21, 호스트) ─────────────────────────
+# 우클릭 '링크 공유' 는 셸 확장 서브메뉴라 UIA invoke 가 안 된다 → 키보드로 연다
+# (LinkShareDialog.open_via_keyboard). 열린 창은 반출 신청과 같은 #32770 이고
+# 승인권자 ComboBox 는 AutomationId 9310, 항목은 접었다 펴야 나오는 ListItem.
+# leaf 4종(E 보안웹링크복사 · X 대외용웹링크복사 · R 보안링크메일 · P 대외용링크메일)이
+# 모두 이 구조를 공유한다. 창 제목은 leaf 마다 달라(name_re 로 넓게 잡는다).
+link_share:
+  # ★ 실측(2026-10-06, Win11 VM 3.234): '웹링크 복사' 창이 최상위가 아니라 **탐색기 창 밑**(소유 창)으로
+  #   UIA 트리에 붙었다 → desktop 만 보면 못 찾는다(창은 떴는데 '안 떴다'로 실패). 최상위 먼저, 없으면 탐색기 하위.
+  window:
+    candidates:
+      - { control_type: Window, class_name: "#32770", name_re: ".*(링크|메일).*", scope: desktop }
+      - { control_type: Window, class_name: "#32770", name_re: ".*(링크|메일).*", scope: window }
+
+  # 승인권자 ComboBox. 반출 신청과 달리 Name 이 leaf 마다 다를 수 있어 aid 우선.
+  approver_list:
+    candidates:
+      - { control_type: ComboBox, automation_id: "9310" }
+      - { control_type: ComboBox, name: "승인권자(A):" }
+      - { control_type: ComboBox }
+
+  # 콤보 항목("이름(login) - 부서"). 접혀 있으면 expand 후 읽는다(반출과 동일 패턴).
+  approver_item_any:
+    control_type: ListItem
+
+  # 취소(IDCANCEL=2). 드라이런/정리 때 이걸로 닫는다.
+  cancel_button:
+    control_type: Button
+    automation_id: "2"
+    name: "취소"
+
+  # 보내기(IDOK=1). ★ 실제 신청 제출 — 되돌릴 수 없다. submit()만 누른다(옵트인).
+  send_button:
+    candidates:
+      - { control_type: Button, automation_id: "1", name: "보내기" }
+      - { control_type: Button, automation_id: "1" }
+
+  # 제목(9087). 필수일 수 있어 보내기 전 채운다(실측 2026-09-23: 대외용웹링크복사 창에 존재).
+  request_title_input:
+    control_type: Edit
+    automation_id: "9087"
+
+  # 받는 사람(9086). 링크메일 계열(S/R/P)에만 있다(웹링크복사엔 없음). 링크메일은 수신자 필수.
+  recipient_input:
+    control_type: Edit
+    automation_id: "9086"
+
+  # 콤보 드롭다운이 별도 팝업(ComboLBox)으로 떨어질 때(반출과 동일).
+  approver_listbox:
+    control_type: List
+    automation_id: ListBox
+    class_name: ComboLBox
+
+  # 신청 후 뜨는 확인/경고 팝업(반출과 동일 구조 가정 — 실측으로 확정).
+  alert_button_any:
+    control_type: Button
+
+  alert_message:
+    control_type: Text
+
+  # ── 링크 창 입력칸(실측 2026-10-19, probe_link_fields — 구형 4종 E·R·Y·S 공통) ──
+  # 내용(이름 없음). 제목 9087 바로 아래 큰 칸
+  body_input:
+    control_type: Edit
+    automation_id: "9089"
+  # 다운로드 암호
+  password_input:
+    control_type: Edit
+    automation_id: "9024"
+  # 다운로드 횟수: 제한 없음 / 아래 횟수로 제한 / 횟수 칸
+  count_unlimited:
+    control_type: RadioButton
+    automation_id: "9092"
+  count_limited:
+    control_type: RadioButton
+    automation_id: "9093"
+  count_input:
+    control_type: Edit
+    automation_id: "9094"
+  # 사용 만료 일시: 지정하지 않음 / 날짜 지정(이름 없음 — 옆에 날짜 칸)
+  expiry_none:
+    control_type: RadioButton
+    automation_id: "9096"
+  expiry_date:
+    control_type: RadioButton
+    automation_id: "9097"
+  # 만료 값 스피너(위/아래). 실측 10/19: '지정하지 않음'을 고르면 이것(+높게·낮게 버튼)만 꺼진다
+  #   → 날짜 고르기 창이 아니라 **스피너**다. 무슨 단위(일·날짜)인지는 값으로 확인 중
+  expiry_spinner:
+    control_type: Spinner
+    automation_id: "1000"
+    class_name: msctls_updown32
+  # 만료 날짜·시각 칸(실측 10/19: 9014='2026년 10월 20일 화요일', 9016='오후 11:59:59' — 스피너는 9016 안에 있다)
+  expiry_date_picker:
+    control_type: Pane
+    automation_id: "9014"
+    class_name: SysDateTimePick32
+  expiry_time_picker:
+    control_type: Pane
+    automation_id: "9016"
+    class_name: SysDateTimePick32
+
+  # ── 리뉴얼 마법사 창(대외용 X·P) — 구형과 버튼 aid 가 다르다(1/2 없음) ──
+  # ★ 트리에 모든 단계 패널이 다 들어 있다(승인현황 보기·다시 시도까지) → '있다'만으론 그 단계에 보인다는 뜻이 아님
+  wizard_next:
+    control_type: Button
+    automation_id: NextBtn
+  wizard_back:
+    control_type: Button
+    automation_id: BackBtn
+  wizard_send:            # ★ 보내기 — 누르지 않는다
+    control_type: Button
+    automation_id: SendBtn
+  wizard_cancel:
+    control_type: Button
+    automation_id: CancelBtn
+  wizard_download_setting:
+    control_type: Button
+    automation_id: DownloadSettingBtn
+  wizard_count_custom:
+    control_type: RadioButton
+    automation_id: DownloadCountCustomSettingRb
+  wizard_download_setting_close:
+    control_type: Button
+    automation_id: DownloadSettingCloseBtn
+
+# ── 알림 관리 창 (실측 2026-09-15, VM) ──────────────────────────────────
+# 트레이 아이콘 우클릭 -> 알림 관리 로 여는 별도 창. 반출 신청 창과 같은 #32770.
+# 승인권자가 웹에서 승인하면 신청자 에이전트에 "[알림] 반출 승인(선결재)" 이 뜬다.
+# 상세는 EdgeBrowserHost 웹뷰인데 UIA 로 텍스트가 읽힌다(Document > Table > DataItem).
+#
+# ★ 이 창 자체를 여는 것(트레이 우클릭)은 아직 자동화하지 않았다. 사람이 열어 둔
+#   창을 읽는다. 목록/상세는 읽기 전용 검증에 쓴다.
+notification_center:
+  window:
+    control_type: Window
+    name: "알림 관리"
+    class_name: "#32770"
+    scope: desktop
+
+  # 알림 목록 (반출 신청 창의 반출 목록과 같은 컨트롤 ID 9108/SysListView32)
+  list:
+    automation_id: "9108"
+    class_name: SysListView32
+
+  item_any:
+    candidates:
+      - { control_type: ListItem }
+      - { control_type: DataItem }
+
+  # 목록 항목 안의 셀(구분/제목/발생일시/만료일시/중요). 헤더 순서와 1:1.
+  item_cell:
+    control_type: Text
+
+  list_header_any:
+    control_type: HeaderItem
+
+  # --- 상세("알림 내용 확인(M)") 웹뷰 -----------------------------------
+  # Document(RootWebArea) 하위에 신청 정보/파일 정보 표가 있다.
+  detail_root:
+    control_type: Document
+    automation_id: RootWebArea
+
+  # 상세 표의 모든 DataItem(라벨과 값이 번갈아 나온다). 코드에서 쌍으로 묶는다.
+  detail_item_any:
+    control_type: DataItem
+
+  # 표가 없는 알림(보안해제·랜섬웨어·반출 요청·삭제된 알림)의 본문 글 — 12/15 덤프(results/notification_detail_dump.txt)
+  detail_text_any:
+    control_type: Text
+
+  # 상세 제목 텍스트("제목 : ... 승인하였습니다")
+  detail_subject:
+    control_type: Text
+    name_re: ".*승인.*"
+
+  # --- 버튼 (실측 AutomationId) -----------------------------------------
+  download_button:
+    control_type: Button
+    automation_id: "9221"
+    name: "내려받기"
+
+  refresh_button:
+    control_type: Button
+    automation_id: "9600"
+    name: "새로고침(R)"
+
+  delete_button:
+    control_type: Button
+    automation_id: "9195"
+    name: "삭제(D)"
+
+  close_button:
+    control_type: Button
+    automation_id: "9192"
+    name: "닫기(C)"
+
+# ── 트레이 아이콘 → 알림 관리 열기 (실측 2026-09-15, VM / Windows 11) ──────
+# ClouDoc 트레이 아이콘은 숨김 영역(오버플로우)에 있다. 도메인 이름으로 표시된다.
+# 흐름: 오버플로우 토글 → NETIDQA 아이콘 우클릭 → 컨텍스트 메뉴 "알림 관리".
+#
+# ★ 아이콘 이름이 **도메인 이름**(NETIDQA)이라 환경마다 다르다. name_re 로 넓게 잡고
+#   settings 의 tray.icon_name_re 로 덮어쓸 수 있게 한다(치환 파라미터).
+tray:
+  # 숨겨진 아이콘 표시/숨기기 토글(^ 버튼). 눌러서 오버플로우 창을 연다.
+  overflow_toggle:
+    control_type: Button
+    name: "숨겨진 아이콘 표시 숨기기"
+    scope: desktop
+
+  # 오버플로우 창(숨김 아이콘 패널)
+  overflow_window:
+    control_type: Pane
+    class_name: TopLevelWindowForOverflowXamlIsland
+    scope: desktop
+
+  # ClouDoc 트레이 아이콘. name 은 도메인 이름이라 파라미터로 치환한다.
+  #   기본 실측값: NETIDQA. 다른 환경은 --tray-icon 또는 settings 로 바꾼다.
+  cloudoc_icon:
+    control_type: Button
+    name_re: "{icon_name_re}"
+    scope: desktop
+
+  # 오버플로우의 모든 알림 아이콘(이름 미지정 시 후보 스캔)
+  icon_any:
+    control_type: Button
+    class_name: "SystemTray.NormalButton"
+    scope: desktop
+
+  # 트레이 우클릭 컨텍스트 메뉴(#32768). 실측 2026-09-15.
+  context_menu:
+    candidates:
+      - { control_type: Menu, class_name: "#32768", scope: desktop }
+      - { control_type: Menu, scope: desktop }
+
+  # 메뉴 항목. AutomationId 는 셸 메뉴와 달리 안정적으로 보인다(실측값 참고).
+  # 니모닉/말줄임은 매칭 계층이 흡수하므로 사람이 읽는 이름으로 지정한다.
+  menu_notification:      { control_type: MenuItem, name: "알림 관리..." }
+  menu_policy_view:       { control_type: MenuItem, name: "정책 보기..." }
+  menu_policy_refresh:    { control_type: MenuItem, name: "정책 새로고침" }
+  menu_export_status:     { control_type: MenuItem, name: "문서 반출 현황" }
+  menu_settings:          { control_type: MenuItem, name: "환경 설정..." }
+  menu_exit:              { control_type: MenuItem, name: "종료" }
+
+# 보안 해제 신청 창 — 트레이 → '보안 해제' → '신청...'(메뉴 ID 32800, '신청 현황' 32801).
+# 실측 2026-10-07(scripts/probe_revoke.py --open). 코드(windows/pages/revoke_request_dialog.py)는 지금 이름으로
+# 찾는다 — 아래 ID 는 기록이자 이름이 바뀔 때 옮겨 갈 자리. 신청자에게 보안 해제 정책이 없어도 창은 열린다.
+revoke_request:
+  window:     { control_type: Window, name: "보안 해제 신청", class_name: "#32770", scope: desktop }
+  title:      { control_type: Edit, automation_id: "9365" }       # 제목(T)
+  approver:   { control_type: ComboBox, automation_id: "9374" }   # 승인권자(A)
+  previous:   { control_type: RadioButton, automation_id: "9367" }  # 선결재(E) — 그때 후결재 라디오 없음
+  watermark:  { control_type: CheckBox, automation_id: "9380" }   # 프린트 워터마크(W)
+  print:      { control_type: CheckBox, automation_id: "9381" }   # 인쇄 제어(P)
+  reason:     { control_type: Edit, automation_id: "9373" }       # 신청 사유(Q)
+  submit:     { control_type: Button, automation_id: "9363" }     # 신청(R) — 입력 검사 테스트만 누른다(--submit, 잘못된 값일 때)
+  cancel:     { control_type: Button, automation_id: "2" }        # 취소(C)
+  # 해제 기간(D) — 시작 날짜·시각 + 기간(일·시간·분). results/revoke_window_dump.txt(10/7).
+  # ★ 콤보의 UIA 이름은 **앞 글자 칸**을 따라 한 칸 밀린다('부터' 이름의 9604 가 일, '일' 이름의 9603 이 시간, '시간' 이름의 9602 가 분)
+  #   — 화면 순서: [9604] 일 [9603] 시간 [9602] 분 동안. 그래서 이름 말고 ID 로 고른다.
+  start_date: { control_type: Pane, automation_id: "9369" }       # SysDateTimePick32(날짜)
+  start_time: { control_type: Pane, automation_id: "9370" }       # SysDateTimePick32(시각, 위아래 버튼)
+  dur_day:    { control_type: ComboBox, automation_id: "9604" }
+  dur_hour:   { control_type: ComboBox, automation_id: "9603" }
+  dur_minute: { control_type: ComboBox, automation_id: "9602" }
+
+# ---------------------------------------------------------------------------
+# 에이전트 로그인(서버 접속) 창 — 트레이 '서버 접속...' 으로 뜬다(10/14 실측, probe_agent_login.py).
+# ★ 비밀번호를 다루지 않는다(CLAUDE.md): 값을 입력하지 않고, 이미 채워진 채로 로그인 버튼만 누른다.
+#   비밀번호 칸(pbPW)은 WPF PasswordBox 라 UIA 로 값이 안 보인다(길이 0 으로 읽힘) → '채워졌나'로 판정하지 못한다.
+#   대신 아이디가 있고 '암호 저장'이 켜져 있으면 누르고, **접속됐는지는 트레이 메뉴로** 판정한다.
+# ---------------------------------------------------------------------------
+agent_login:
+  window:
+    control_type: Window
+    name: "로그인"
+    scope: desktop
+
+  title:
+    automation_id: MainTitle
+
+  id_box:
+    automation_id: tbID
+
+  password_box:
+    automation_id: pbPW
+
+  save_password:
+    automation_id: cbSavePW
+
+  guest_login:
+    automation_id: cbGuestLogin
+
+  login_button:
+    automation_id: loginBtn
+    control_type: Button
+
+  # 로그인 실패 사유·횟수(틀렸을 때만 글자가 찬다) — 실패를 조용히 넘기지 않으려고 읽는다
+  failed_reason:
+    automation_id: LoginFailedReason
+
+  failed_count:
+    automation_id: LoginFailedCount
+
+# ---------------------------------------------------------------------------
+# 파일 속성 창 — 파일 우클릭 → '파일 관리(I)' → '파일 속성(P)...'. #32770 '파일 속성'.
+# 실측 2026-10-14(scripts/probe_file_mgmt_dialogs.py → results/file_props_dialog.txt, W:\품질보증팀 기존 문서).
+# 읽고 [취소]로만 닫는다(바꾸는 칸 없음 — 권한 체크박스는 전부 enabled=False).
+# ★ 권한 체크박스의 UIA 이름은 **앞 글자 칸**을 따라가 한 칸씩 밀려 있다('파일 권한 :' 이름의 9482 가 읽기).
+#   트리 순서: [9482] 읽기 [9483] 쓰기 [9484] 삭제 [9485] 덮어쓰기 — 상자가 글자 앞에 온다. 그래서 이름 말고 ID 로 고른다.
+# ---------------------------------------------------------------------------
+file_properties:
+  window:     { control_type: Window, name: "파일 속성", class_name: "#32770", scope: desktop }
+  file_name:  { control_type: Edit, automation_id: "9539" }      # 파일명(키를 name 으로 두면 묶음 전체가 로케이터 하나로 읽힌다)
+  location:   { control_type: Edit, automation_id: "9510" }      # 파일 위치 : (예 'W:\품질보증팀')
+  size:       { control_type: Edit, automation_id: "9511" }      # 파일 크기 : (예 '14.0KB (14,371 bytes)')
+  modifier:   { control_type: Edit, automation_id: "9599" }      # 수정자 : (예 '가나다(tester)')
+  modified:   { control_type: Edit, automation_id: "9512" }      # 마지막 수정 날짜 : (예 '2025년 12월 16일 화요일, 오후 3:58:46')
+  creator:    { control_type: Edit, automation_id: "9611" }      # 생성자 :
+  perm_read:      { control_type: CheckBox, automation_id: "9482" }
+  perm_write:     { control_type: CheckBox, automation_id: "9483" }
+  perm_delete:    { control_type: CheckBox, automation_id: "9484" }
+  perm_overwrite: { control_type: CheckBox, automation_id: "9485" }
+  grade:      { control_type: Edit, automation_id: "9522" }      # 보안등급 : (예 '7등급')
+  expiry:     { control_type: Edit, automation_id: "9523" }      # 문서 보존 기한 : (예 '2026년 6월 22일 월요일')
+  in_use_user: { control_type: Edit, automation_id: "9503" }     # 파일 사용 상태 — 사용자 :
+  in_use_ip:  { control_type: Edit, automation_id: "9504" }      # 사용 중인 IP :
+  cancel:     { control_type: Button, automation_id: "2" }       # 취소
+
+# ---------------------------------------------------------------------------
+# 드라이브 연결 설정 창 — 트레이 우클릭 → '열기'(하위 메뉴: 문서함 드라이브들 + '드라이브 연결 설정...') →
+# '드라이브 연결 설정...'. 트레이 아이콘 **더블클릭과 같은 창**(팀 TC '트레이 아이콘 (더블클릭)' 칸과 일치).
+# 실측 2026-10-21(scripts/probe_tray_main_window.py --deep → results/tray_main_window_probe.json, 200.7 VM):
+#   창 #32770, 제목 = 도메인 이름(예 'NETIDQA' — 환경마다 다름 → 제목으로 찾지 않고 '드라이브 목록' 칸으로 확인).
+#   드라이브 목록 줄 = 볼륨 이름만(드라이브 글자·상태 글자 없음). 이 창 밑에 '알림 관리' 창이 붙어 있을 수 있다.
+# ---------------------------------------------------------------------------
+tray_drive_window:
+  user_name:   { control_type: Edit, automation_id: "7025" }     # 이름: (예 '김지원 (jiwon01)')
+  user_dept:   { control_type: Edit, automation_id: "7027" }     # 부서/직위: (예 '품질보증팀/')
+  drive_list:  { control_type: List, automation_id: "7105" }     # SysListView32
+  connect:     { control_type: Button, automation_id: "7104" }   # 연결하기 — 상태를 바꾼다
+  disconnect:  { control_type: Button, automation_id: "7100" }   # 연결끊기 — 상태를 바꾼다
+  properties:  { control_type: Button, automation_id: "7103" }   # 등록정보
+  refresh:     { control_type: Button, automation_id: "7106" }   # 새로고침
+  settings:    { control_type: Button, automation_id: "7114" }   # 환경 설정...
+  shutdown:    { control_type: Button, automation_id: "7113" }   # 서비스 종료 — 자동화가 누르지 않는다(에이전트 종료)
+  close:       { control_type: Button, automation_id: "7115" }   # 닫기
+
+# 드라이브 '<볼륨 이름> 등록 정보' 창 — 위 창에서 드라이브 선택 → [등록정보]. 읽고 [취소]로 닫는다.
+drive_properties:
+  drive_name:  { control_type: Edit, automation_id: "7107" }     # 드라이브 이름(TC: 이름 변경 불가)
+  drive_letter: { control_type: ComboBox, automation_id: "7110" } # 연결할 드라이브(D): (연결된 상태 = 비활성, 값 '자동')
+  auto_connect: { control_type: CheckBox, automation_id: "7108" } # 프로그램 시작 시 자동 연결(R)
+  open_explorer: { control_type: CheckBox, automation_id: "7109" } # 연결 후 탐색기 실행(E)
+  status:      { control_type: Edit, automation_id: "7008" }     # 현재 연결 상태(예 '드라이브 W: 에 정상적으로 연결되어 있습니다.')
+  ok:          { control_type: Button, automation_id: "1" }      # 확인 — 저장. 옵션을 바꾼 뒤엔 누르지 않는다(원복할 때만)
+  cancel:      { control_type: Button, automation_id: "2" }      # 취소
+
+# 트레이 '정책 보기...' 창 — 10/22 실측(tests/e2e/test_tray_policy_view.py 기록, 200.7 VM). 읽기만.
+#   목록 머리글 '정책 타입'·'적용된 정책'·'정책 수정시간'. 이름·기간 칸 값은 아직 안 읽어 봤다(Edit 값).
+policy_view:
+  policy_name: { control_type: Edit, automation_id: "9358" }   # 정책 이름(N)
+  period:      { control_type: Edit, automation_id: "9359" }   # 적용 기간(P)
+  list:        { control_type: List, automation_id: "7001" }   # 정책 목록(L)
+
+# 에이전트 '환경 설정' 창 — 위 창 [환경 설정...](트레이 '환경 설정...'과 같은 창으로 보임). 읽고 [취소].
+agent_settings:
+  auto_login:  { control_type: CheckBox, automation_id: "7038" }   # 자동 로그인(L)
+  save_password: { control_type: CheckBox, automation_id: "7036" } # 로그인 시 암호 저장(S)
+  autorun:     { control_type: CheckBox, automation_id: "7039" }   # 윈도우 시작 시 프로그램 자동 실행(W) — 그때 비활성
+  service_notice: { control_type: CheckBox, automation_id: "7041" } # 프로그램 시작 시 서비스 실행 안내 표시(T)
+  change_password: { control_type: Button, automation_id: "7076" } # 암호 변경(P)... — 누르지 않는다
+  ok:          { control_type: Button, automation_id: "1" }      # 확인 — 저장(10/22 '보안디스크' 탭 덤프에서 같은 창 [확인]=1). 효과 측정 때만
+  cancel:      { control_type: Button, automation_id: "2" }
+
+# ---------------------------------------------------------------------------
+# 공용 자료실 창 — 트레이 우클릭 → '공용자료실...'. #32770 '공용 자료실'(에이전트 창, 브라우저 아님).
+# 실측 2026-10-21(scripts/probe_public_library.py → results/public_library_probe.json, 200.7 VM):
+#   목록 = SysListView32(머리글 '이름'·'크기'), 줄마다 Invoke(= 더블클릭 열기)·SelectionItem·Toggle(다운로드 체크) 패턴.
+#   맨 위엔 폴더 57개(크기 칸 빈칸). 트리 = '공용 자료실' 아래 같은 폴더들. [닫기] 버튼은 없다(제목줄로 닫음).
+# ---------------------------------------------------------------------------
+public_library:
+  window:     { control_type: Window, name: "공용 자료실", class_name: "#32770", scope: desktop }
+  list:       { control_type: List, automation_id: "9550" }
+  tree:       { control_type: Tree, automation_id: "9549" }      # 공유된 아이템(I)
+  dl_path:    { control_type: Edit, automation_id: "9551" }      # 다운로드 위치:
+  browse:     { control_type: Button, automation_id: "9552" }    # ...
+  download:   { control_type: Button, automation_id: "9556" }    # 다운로드(D)
+
+# ---------------------------------------------------------------------------
+# 폴더관리자 신청 — 부서 폴더 우클릭 '폴더 관리(F)' › '폴더관리자 신청(F)...'(폴더관리자가 아닐 때). 10/22 실측(probe_agent_windows).
+#   [신청]을 누르면 관리자 승인 대기(대시보드 '사용자 요청 사항' 으로 보임 — 승인 화면은 아직 미측정).
+# ---------------------------------------------------------------------------
+folder_manager_request:
+  window:  { control_type: Window, name: "폴더관리자 신청", class_name: "#32770", scope: desktop }
+  path:    { control_type: Edit, automation_id: "9534" }    # 폴더 경로(예 '품질보증팀\e2e-…') — 읽기
+  me:      { control_type: Edit, automation_id: "9489" }    # 폴더관리자(본인) — '김지원 (jiwon01)'
+  reason:  { control_type: Edit, automation_id: "9535" }    # 신청 사유
+  submit:  { control_type: Button, automation_id: "1" }     # 신청(R) — 실제 신청
+  cancel:  { control_type: Button, automation_id: "2" }     # 취소(C)
+
+# 폴더 우클릭 '폴더 관리' › '폴더관리자 설정(A)...' → '폴더관리자 지정 및 해제' 창. 10/23 실측(test_folder_manager_state_probe, 200.7 VM).
+# 현재 관리자 목록 줄 = [이름 (아이디), 종류('사용자'), 다음 폴더에서 상속됨('/' = 상속 · '/품질보증팀/…' = 그 폴더에 지정)].
+# 테스트 준비(managed_folder)가 지정한 본인 줄을 끝에 빼서 원복한다.
+folder_manager_setting:
+  window:   { control_type: Window, name: "폴더관리자 지정 및 해제", class_name: "#32770", scope: desktop }
+  tree:     { control_type: Tree, automation_id: "9106" }      # 전체 목록(L)
+  add:      { control_type: Button, automation_id: "9019" }    # 추가(A) >>
+  remove:   { control_type: Button, automation_id: "9020" }    # << 삭제(D) — 고른 줄을 현재 관리자 목록에서 뺌
+  clear:    { control_type: Button, automation_id: "9021" }    # 전체 삭제(R) — 누르지 않는다
+  current:  { control_type: List, automation_id: "9007" }      # 현재 관리자 목록(M)
+  folder:   { control_type: Edit, automation_id: "9125" }      # 관리자를 지정할 폴더(F) — 읽기
+  ok:       { control_type: Button, automation_id: "1" }       # 확인(O) — 저장
+  cancel:   { control_type: Button, automation_id: "2" }       # 취소(C)
+
+# 폴더 우클릭 '폴더 관리' › '권한 설정(I)...' → '<폴더> 속성' 창 '권한 설정' 탭. 10/23 실측(test_folder_policy_windows_probe, 200.7 VM).
+# 대상 목록 줄 = [이름 (아이디), 종류('사용자(폴더관리자)' 등), 상태]. 허용/거부 칸이 줄마다(고른 줄 기준).
+folder_permission_setting:
+  enable:      { control_type: CheckBox, automation_id: "9005" }   # 이 폴더에 권한을 추가하여 설정
+  targets:     { control_type: List, automation_id: "9007" }       # 권한 설정 대상 목록(P)
+  add:         { control_type: Button, automation_id: "9019" }     # 추가(A)
+  remove:      { control_type: Button, automation_id: "9020" }     # 삭제(T)
+  all_allow:   { control_type: CheckBox, automation_id: "9165" }   # 모든 권한 — 허용
+  all_deny:    { control_type: CheckBox, automation_id: "9166" }   # 모든 권한 — 거부
+  read_allow:  { control_type: CheckBox, automation_id: "9008" }
+  read_deny:   { control_type: CheckBox, automation_id: "9119" }
+  write_allow: { control_type: CheckBox, automation_id: "9009" }
+  write_deny:  { control_type: CheckBox, automation_id: "9120" }
+  list_allow:  { control_type: CheckBox, automation_id: "9011" }
+  list_deny:   { control_type: CheckBox, automation_id: "9122" }
+  inherit:     { control_type: CheckBox, automation_id: "9112" }   # (부모 폴더의) 권한을 계승함(H)
+  advanced:    { control_type: Button, automation_id: "9118" }     # 고급(V)... → '고급 옵션' 창(탭 사용 권한 목록·유효 사용 권한) — 10/26 menuprobe
+  adv_setting: { control_type: Button, automation_id: "9169" }     # 고급 설정(E)... (사용자 정의 권한)
+  custom_allow: { control_type: CheckBox, automation_id: "9167" }  # 사용자 정의 — 허용(보통 꺼짐)
+  custom_deny: { control_type: CheckBox, automation_id: "9168" }   # 사용자 정의 — 거부
+  release_manual: { control_type: RadioButton, automation_id: "9017" }  # 수동으로 해제
+  release_auto: { control_type: RadioButton, automation_id: "9018" }    # 다음 일시에 자동 해제 — 그 아래 날짜·시각 칸(Spinner 1000)
+  reset_expired: { control_type: Button, automation_id: "9311" }   # 만료된 권한 재설정(I)
+  ok:          { control_type: Button, automation_id: "1" }        # 확인 — 저장
+  cancel:      { control_type: Button, automation_id: "2" }        # 취소
+
+# 폴더 우클릭 '폴더 관리' › '용량 제한(Q)...' → '<폴더> 속성' 창 '용량 제한' 탭. 10/23 실측(위 폴더에 제한이 있으면 체크 칸이 꺼져 있었다).
+# 제한 용량 입력 칸·단위는 체크 칸이 꺼진 상태에서만 재서 번호를 모른다 — 테스트가 켜진 Edit/ComboBox 를 찾아 쓰고 기록한다.
+folder_quota:
+  path:          { control_type: Edit, automation_id: "9044" }      # 이 폴더 경로(읽기)
+  limited_path:  { control_type: Edit, automation_id: "9125" }      # (용량 제한된) 경로 이름 — 제한이 걸린 가장 가까운 폴더
+  limit:         { control_type: CheckBox, automation_id: "9124" }  # 현재 폴더를 다음 용량으로 제한함(Q)
+  # 제한 용량 = GB 칸 × 1024 + MB 칸(10/23 093850: 부서 폴더 0·200 → 할당 209,715,200 바이트(200MB), 1·200 → 1,283,457,024(1224MB))
+  limit_gb:      { control_type: Edit, automation_id: "9043" }
+  limit_mb:      { control_type: Edit, automation_id: "9031" }
+  used:          { control_type: Text, automation_id: "9064" }      # 사용 중인 공간(바이트)
+  free:          { control_type: Text, automation_id: "9070" }      # 사용 가능한 공간(바이트)
+  allocated:     { control_type: Text, automation_id: "9072" }      # 할당(바이트)
+  ok:            { control_type: Button, automation_id: "1" }
+  cancel:        { control_type: Button, automation_id: "2" }
+
+# 폴더 우클릭 '폴더 관리' › '용량 추가 신청(R)...' → '부서문서함 용량 추가 신청' 창. 10/23 실측. [신청]은 실제 신청(누르지 않는다).
+capacity_request:
+  path:     { control_type: Edit, automation_id: "9538" }       # 신청 폴더
+  current:  { control_type: Text, automation_id: "9527" }       # 현재 용량
+  amount:   { control_type: Edit, automation_id: "9502" }       # 추가 신청 용량(A)
+  unit:     { control_type: ComboBox, automation_id: "9499" }   # MB / GB / TB
+  after:    { control_type: Text, automation_id: "9533" }       # 신청 승인 후 용량
+  reason:   { control_type: Edit, automation_id: "9508" }       # 신청 사유(O)
+  submit:   { control_type: Button, automation_id: "1" }        # 신청(R) — 누르지 않는다
+  cancel:   { control_type: Button, automation_id: "2" }        # 취소(C)
+
+# 폴더 우클릭(최상위) '프로젝트 버전 관리 신청(A)...' → '프로젝트 버전 관리 신청' 창. 10/23 실측(test_folder_mgmt_more_probe).
+# [신청]은 실제 신청(관리자 승인 대상) — 창 테스트는 누르지 않는다.
+project_version_request:
+  path:       { control_type: Text, automation_id: "9400" }        # 프로젝트 폴더 경로
+  proj_name:  { control_type: Edit, automation_id: "9401" }        # 프로젝트명(N) — 키를 name 으로 두면 로케이터 칸으로 읽힘
+  hourly:     { control_type: RadioButton, automation_id: "9403" } # 매시간(H)
+  daily:      { control_type: RadioButton, automation_id: "9404" } # 매일(D)
+  weekly:     { control_type: RadioButton, automation_id: "9405" } # 매주(W)
+  monthly:    { control_type: RadioButton, automation_id: "9406" } # 매월(M)
+  period:     { control_type: Edit, automation_id: "9430" }        # 스냅샷 생성 주기(매시간일 때 '6' 시간)
+  period_unit: { control_type: Text, automation_id: "9433" }       # '시간'
+  end:        { control_type: CheckBox, automation_id: "9417" }    # 종료일(E)
+  end_date:   { control_type: Pane, automation_id: "9418" }        # 종료일 날짜(win32 날짜 선택 칸 — UIA 로는 늘 켜짐으로 보임, 10/23)
+  max_snap:   { control_type: Edit, automation_id: "9436" }        # 최대 보관 스냅샷 수(기본 100)
+  submit:     { control_type: Button, automation_id: "1" }         # 신청(R) — 누르지 않는다
+  cancel:     { control_type: Button, automation_id: "2" }         # 취소(C)
+
+# 업로드 — 로컬 파일 우클릭 '업로드(U)...' → '업로드 경로 선택' 창. 10/21 실측(results/misc_windows_probe.json, 200.7 VM).
+# 버튼 이름이 곧 경로('  Z:\폴더' — 앞 공백 두 칸). 이력이 없으면 최근 폴더 두 버튼은 꺼져 있다. 누르면 그 경로로 업로드(10/22 측정 중).
+upload_path:
+  window:     { control_type: Window, name: "업로드 경로 선택", class_name: "#32770", scope: desktop }
+  recent:     { control_type: Button, automation_id: "9216" }   # 최근 폴더(R)
+  recent2:    { control_type: Button, automation_id: "9217" }   # 최근 폴더2(E)
+  suggest:    { control_type: Button, automation_id: "9220" }   # 추천 폴더(M) — Z:\<상위 폴더 이름>
+  suggest2:   { control_type: Button, automation_id: "9218" }   # 추천 폴더2(D) — Z:\<전체 경로>
+  choose:     { control_type: Button, automation_id: "9219" }   # 직접 선택(B) — 폴더 직접 선택...
+  cancel:     { control_type: Button, automation_id: "2" }      # 취소(C)
+
+# 환경 설정 '보안디스크' 탭 — 10/22 실측: 저장 위치 콤보 하나(반출 보안디스크, 값 'C: (현재 연결)'). [확인]은 누르지 않는다.
+agent_settings_securedisk:
+  export_disk: { control_type: ComboBox, automation_id: "7053" }   # 반출 보안디스크 저장 위치
+
+# ---------------------------------------------------------------------------
+# 게스트 관리 — 개인문서함 폴더 우클릭 '게스트 관리(G)...' → '게스트아이디 관리' 창 · [추가] → '추가' 창.
+# 실측 2026-10-22(scripts/probe_misc_windows.py → results/misc_windows_probe.json, 200.7 VM). 계정을 만드는 건 [추가] 창 [확인].
+# ---------------------------------------------------------------------------
+guest_manage:
+  list:     { control_type: List, automation_id: "9141" }      # 목록(L): 아이디·이름·종료일·상태·메모
+  add:      { control_type: Button, automation_id: "9138" }    # 추가(A)...
+  delete:   { control_type: Button, automation_id: "9139" }    # 삭제(D) — 누르지 않는다
+  props:    { control_type: Button, automation_id: "9140" }    # 속성(R)...
+  close:    { control_type: Button, automation_id: "1" }       # 닫기(C)
+guest_add:
+  guest_id: { control_type: Edit, automation_id: "9142" }      # 게스트아이디(I)
+  guest_name: { control_type: Edit, automation_id: "9044" }    # 이름(N) — 키를 name 으로 쓰면 로케이터 자체로 읽힌다
+  password: { control_type: Edit, automation_id: "9143" }      # 비밀번호(P) — 값을 넣지 않는다(칸 속성만)
+  memo:     { control_type: Edit, automation_id: "9144" }      # 메모(M)
+  release_manual: { control_type: RadioButton, automation_id: "9017" }   # 수동으로 설정(A)
+  release_auto:   { control_type: RadioButton, automation_id: "9018" }   # 다음 일시에 자동 해제(T)
+  release_date:   { control_type: Pane, automation_id: "9014" }
+  release_time:   { control_type: Pane, automation_id: "9016" }
+  status:   { control_type: ComboBox, automation_id: "9145" }  # 상태(S): 기본 '사용'
+  ok:       { control_type: Button, automation_id: "1" }       # 확인(O) — 계정 생성. 누르지 않는다
+  cancel:   { control_type: Button, automation_id: "2" }       # 취소(C)
+
+# ---------------------------------------------------------------------------
+# 폴더 공유 — 폴더 우클릭 → '공유(S)' 하위 메뉴: '공유 설정(H)...' · '공유 폴더 목록(L)...'.
+# ★ 부서문서함 폴더(폴더관리자 아님)엔 '공유(S)'가 없다 — 개인문서함 폴더엔 있다(10/21 jiwon01). 부서 공유는 폴더관리자만으로 보임.
+#   10/22 probe_dept_share: 승인권자 현황에 jiwon01 폴더관리자·팀 문서관리자 배정 0건. W:\품질보증팀 새 폴더 '폴더 관리(F)' 하위 =
+#   '폴더 권한 설정 현황(P)...'·'폴더 용량 제한 현황(Q)...'·'폴더관리자 신청(F)...' → 폴더관리자가 되는 길은 '폴더관리자 신청'(관리자 승인).
+# 실측 2026-10-21(scripts/probe_folder_share.py --picker → results/folder_share_probe.json, Z:\e2e-share-…):
+# ---------------------------------------------------------------------------
+folder_share:
+  # '<폴더 이름> 속성' 창(탭 '공유') — 맨 위 체크박스를 켜야 아래 칸이 켜진다
+  share_on:     { control_type: CheckBox, automation_id: "9005" }   # 이 폴더를 다른 사람과 공유
+  share_name:   { control_type: Edit, automation_id: "9006" }       # 공유 이름(N): (기본 = 폴더 이름)
+  targets:      { control_type: List, automation_id: "9007" }       # 공유 대상 목록(S): 이름·종류·상태
+  add:          { control_type: Button, automation_id: "9019" }     # 추가(A)
+  remove:       { control_type: Button, automation_id: "9020" }     # 삭제(T)
+  # 사용 권한(허용/거부 쌍 — 거부 칸은 이름 없음): 모든 권한 9165/9166 · 읽기 9008/9119 · 쓰기 9009/9120 ·
+  #   목록 보기 9011/9122 · 사용자 정의 9167/9168 · 고급 설정 9169
+  advanced:     { control_type: Button, automation_id: "9169" }
+  # '고급 설정' 창(공유 창 [고급 설정] — 10/22 실측 probe_folder_share.py --advanced). 줄마다 허용·거부 체크(거부 칸 이름 없음)
+  adv_all_allow:       { control_type: CheckBox, automation_id: "9165" }   # 모든 권한
+  adv_all_deny:        { control_type: CheckBox, automation_id: "9166" }
+  adv_read_allow:      { control_type: CheckBox, automation_id: "9008" }   # 읽기 (파일 읽기)
+  adv_read_deny:       { control_type: CheckBox, automation_id: "9119" }
+  adv_write_allow:     { control_type: CheckBox, automation_id: "9009" }   # 쓰기 (폴더에 새 파일 생성)
+  adv_write_deny:      { control_type: CheckBox, automation_id: "9120" }
+  adv_edit_allow:      { control_type: CheckBox, automation_id: "9131" }   # 편집 (기존 파일 수정)
+  adv_edit_deny:       { control_type: CheckBox, automation_id: "9132" }
+  adv_delete_allow:    { control_type: CheckBox, automation_id: "9010" }   # 삭제 (선택 항목 및 하위 항목 삭제)
+  adv_delete_deny:     { control_type: CheckBox, automation_id: "9121" }
+  adv_subdelete_allow: { control_type: CheckBox, automation_id: "9170" }   # 하위 삭제 (하위 항목 삭제)
+  adv_subdelete_deny:  { control_type: CheckBox, automation_id: "9171" }
+  adv_list_allow:      { control_type: CheckBox, automation_id: "9011" }   # 목록 보기 (폴더 목록 열람)
+  adv_list_deny:       { control_type: CheckBox, automation_id: "9122" }
+  adv_mkdir_allow:     { control_type: CheckBox, automation_id: "9012" }   # 폴더 생성 (새 하위 폴더 생성)
+  adv_mkdir_deny:      { control_type: CheckBox, automation_id: "9123" }
+  adv_ok:              { control_type: Button, automation_id: "1" }
+  adv_cancel:          { control_type: Button, automation_id: "2" }
+  release_manual: { control_type: RadioButton, automation_id: "9017" }   # 수동으로 해제
+  release_auto:   { control_type: RadioButton, automation_id: "9018" }   # 다음 일시에 자동 해제
+  release_date:   { control_type: Pane, automation_id: "9014" }          # SysDateTimePick32(날짜)
+  release_time:   { control_type: Pane, automation_id: "9016" }          # SysDateTimePick32(시각)
+  reset_expired:  { control_type: Button, automation_id: "9311" }        # 만료된 권한 재설정(I)
+  ok:           { control_type: Button, automation_id: "1" }        # 확인 — 저장(공유 걸림). 창 테스트는 누르지 않는다
+  cancel:       { control_type: Button, automation_id: "2" }
+  # '부서(그룹) 및 사용자 선택' 창 — 공유 창 [추가]
+  pick_tree:    { control_type: Tree, automation_id: "9106" }       # 전체 목록(L) — 맨 위 도메인(NETIDQA)
+  pick_add:     { control_type: Button, automation_id: "9019" }     # 추가(A) >>
+  pick_remove:  { control_type: Button, automation_id: "9020" }     # << 삭제(D)
+  pick_clear:   { control_type: Button, automation_id: "9021" }     # 전체 삭제(R)
+  pick_search:  { control_type: Button, automation_id: "9083" }     # 검색(S)... → "'소속 사용자'에서 검색" 창(10/21 실측)
+  find_text:    { control_type: Edit, automation_id: "9044" }       # 검색할 이름(K):
+  find_go:      { control_type: Button, automation_id: "9050" }     # 검색(F)
+  find_list:    { control_type: List, automation_id: "9108" }       # 검색 결과(R): 이름·아이디·직위·부서명
+  find_add:     { control_type: Button, automation_id: "1" }        # 추가(I)
+  find_close:   { control_type: Button, automation_id: "2" }        # 닫기(C)
+  pick_list:    { control_type: List, automation_id: "9007" }       # 현재 선택된 목록(S): 이름·종류
+  # '공유 폴더 목록' 창(제목 'ClouDoc', 탭 '공유 폴더') — 목록 9007(공유 이름·공유된 경로)
+  list_unshare: { control_type: Button, automation_id: "9186" }     # 공유 해제(U)
+  list_open:    { control_type: Button, automation_id: "9133" }     # 대상 열기(O)...
+  list_props:   { control_type: Button, automation_id: "9134" }     # 속성(R)...
+
+# ---------------------------------------------------------------------------
+# 보안 문서링크 마법사 — 보안등급 문서의 '문서링크 복사(N)' 창(WPF, #32770 아님). 실측 2026-10-28(test_secure_doclink_probe, 200.7 VM 3.238):
+#   1쪽 받는 사람 유형(내부직원·계열사직원·…) → 2쪽 파일 목록 → 3쪽 인증 방식(에이전트 로그인 필수·OTP·패스워드) →
+#   4쪽 결재(승인권자·선결재/후결재·신청사유) [복사(O)] = SendBtn. 유효기한·횟수는 아래 요약 옆 설정 아이콘 → '다운로드 설정' 칸.
+#   유효기한은 콤보(3일…1년·제한 없음·직접입력) + 날짜 칸(DatePicker) — **시각 칸이 없다**(분 단위 만료를 못 넣음).
+# ---------------------------------------------------------------------------
+secure_doclink:
+  setting:       { control_type: Button, automation_id: "DownloadSettingBtn" }          # 다운로드 설정 열기(아이콘, 이름 없음)
+  setting_done:  { control_type: Button, automation_id: "DownloadSettingDoneBtn" }      # 완료(O) — 칸만 닫힘
+  setting_close: { control_type: Button, automation_id: "DownloadSettingCloseBtn" }     # 칸 오른쪽 위 접기(∨)
+  expiry_date:   { control_type: Edit, automation_id: "PART_TextBox" }                  # WPF 템플릿 이름 — 숫자 칸도 같아서 부모(DatePicker)로 가른다
+  count_custom:  { control_type: RadioButton, automation_id: "DownloadCountCustomSettingRb" }   # 숫자 칸(Edit)이 이 라디오 안에 있음
+  next:          { control_type: Button, automation_id: "NextBtn" }
+  back:          { control_type: Button, automation_id: "BackBtn" }
+  send:          { control_type: Button, automation_id: "SendBtn" }                     # 복사(O) — 되돌릴 수 없음(링크·결재 생성)
+  cert_agent:    { control_type: CheckBox, automation_id: "CertCloudocLoginCb" }        # 인증 쪽 — 문서중앙화 에이전트 로그인
+  cert_otp:      { control_type: CheckBox, automation_id: "CertOTPCb" }                 # 이메일 OTP 인증
+  cert_pwd:      { control_type: CheckBox, automation_id: "CertPassword" }              # 패스워드 인증
+  pwd_box:       { control_type: Edit, automation_id: "mainPwdBox" }                    # 패스워드 인증을 켜면 생기는 암호 칸(PasswordBox — 값을 UIA 로 못 읽음, 11/17 125735)
+  otp_email:     { control_type: Edit, automation_id: "autoTextBox" }                   # 이메일 OTP 받는 사람 주소(외부DRM v2 와 같은 칸 이름)
+  cancel:        { control_type: Button, automation_id: "CancelBtn" }
+  approver:      { control_type: ComboBox, automation_id: "ApproverIDCb" }              # 항목 이름이 모델 클래스명 — 글자는 자식에서
+  reason:        { control_type: Edit, automation_id: "ReasonForRequestTb" }
+  retry:         { control_type: Button, automation_id: "RetryBtn" }
+  status_title:  { control_type: Text, automation_id: "ServerReqStatusTitleDescTb" }    # '문서링크 생성 중 잠시만 기다려 주세요.'
+
+
+# ======================================================================
+# 11/02 테스트 코드에 박혀 있던 AutomationId 를 옮김 — `cloudoc_e2e.windows.ui_ids.ui_id('구역.이름')` 으로 꺼내 쓴다.
+#   탐색 엔진(driver.find)을 안 거치는 곳: 관리자 권한 도우미(리뉴얼 콘솔)에 넘기는 aid · Page Object _by_id · 표준 창 단추 번호.
+#   이름은 값에서 만든 것(제품 이름 그대로) — 제품 화면이 바뀌면 값만 고친다.
+# ======================================================================
+
+change_dialog_ids:   # 보안등급·보존기한 변경 신청 창(WPF) — test_change_dialog_* 가 _by_id 로 쓰는 칸(10/20 실측)
+  apply_btn: { automation_id: "ApplyBtn" }
+  date_picker: { automation_id: "DatePicker" }
+  file_folder_list_view: { automation_id: "FileFolderListView" }
+  next_btn: { automation_id: "NextBtn" }
+  reason_for_request_tb: { automation_id: "ReasonForRequestTb" }
+  approver_id_cb: { automation_id: "ApproverIDCb" }
+  cancel_btn: { automation_id: "CancelBtn" }
+  cnt_list: { automation_id: "CntList" }
+  retention_period_combo: { automation_id: "RetentionPeriodCombo" }
+  file_add_btn: { automation_id: "FileAddBtn" }
+  file_remove_btn: { automation_id: "FileRemoveBtn" }
+
+common_dialog:   # Windows 표준 창(#32770 — 폴더 찾아보기·열기) 단추 번호: 1=[확인]/[열기] · 2=[취소] · 1148=파일 이름 칸
+  cancel: { automation_id: "2" }
+  file_name: { automation_id: "1148" }
+  ok: { automation_id: "1" }
+  save_file_name: { automation_id: "1001" }   # 저장 창(가상 PDF 프린터 '다른 이름으로 인쇄 결과 저장')의 파일 이름 칸 — 11/04 실측 전 가정(test_print_control), 없으면 이름 '파일 이름'으로 찾음
+
+drm_wizard_ids:   # 외부DRM 반출 신청 마법사(WPF) — test_drm_wizard_* 의 사유·받는 사람 칸
+  auto_text_box: { automation_id: "autoTextBox" }
+  email_edit_tb: { automation_id: "editTb" }   # 주소 칩의 연필(EditEmailBtn)을 누르면 칩이 이 글자 칸으로 바뀜(11/05 162438 실측)
+  reason_for_request_tb: { automation_id: "ReasonForRequestTb" }
+
+folder_policy_window_ids:   # 폴더·파일 보안등급/보존기한 설정 창(WPF) — 목록·파일 추가·날짜 칸(10/22·11/02 실측)
+  file_add_btn: { automation_id: "FileAddBtn" }
+  file_folder_list_view: { automation_id: "FileFolderListView" }
+  file_remove_btn: { automation_id: "FileRemoveBtn" }
+  apply_btn: { automation_id: "ApplyBtn" }
+  retention_period_combo: { automation_id: "RetentionPeriodCombo" }
+  year_combo: { automation_id: "YearCombo" }
+  month_combo: { automation_id: "MonthCombo" }
+  date_picker: { automation_id: "DatePicker" }
+
+renewed_console:   # 디스크락 리뉴얼 콘솔(WPF WPFPlusFltCon.exe) — 관리자 권한 창이라 도우미가 이 값으로 찾는다(10/30~11/02 test_disklock_console_* 실측)
+  appl_auto_classify_infos: { automation_id: "ApplAutoClassifyInfos" }
+  appl_categories: { automation_id: "ApplCategories" }
+  # '애플리케이션 카테고리 자동분류 확인' 창([새 자동분류]) — 11/03 085104 test_disklock_console_view 창 덤프(new_auto_dialog)
+  app_name_condition: { automation_id: "AppNameCondition" }
+  app_company_name_condition: { automation_id: "AppCompanyNameCondition" }
+  app_product_name_condition: { automation_id: "AppProductNameCondition" }
+  app_version_condition: { automation_id: "AppVersionCondition" }
+  app_file_path_condition: { automation_id: "AppFilePathCondition" }
+  auto_setting_toggle: { automation_id: "SettingToggleBtn" }   # '이 자동분류를 활성화(T)'
+  category_path: { automation_id: "CategoryPath" }
+  btn_yes: { automation_id: "BtnYes" }
+  btn_no: { automation_id: "BtnNo" }
+  appl_infos: { automation_id: "ApplInfos" }
+  btn_add_category: { automation_id: "BtnAddCategory" }
+  btn_add_new_item: { automation_id: "BtnAddNewItem" }
+  btn_add_new_item_advanced: { automation_id: "BtnAddNewItemAdvanced" }
+  btn_add_policy: { automation_id: "BtnAddPolicy" }
+  btn_add_selected_policy: { automation_id: "BtnAddSelectedPolicy" }
+  btn_auto_classification_add: { automation_id: "BtnAutoClassificationAdd" }
+  btn_auto_classification_list: { automation_id: "BtnAutoClassificationList" }
+  btn_cancel: { automation_id: "BtnCancel" }
+  btn_close: { automation_id: "BtnClose" }
+  btn_del_policy: { automation_id: "BtnDelPolicy" }
+  btn_delete_category: { automation_id: "BtnDeleteCategory" }
+  btn_export: { automation_id: "BtnExport" }
+  btn_move_to: { automation_id: "BtnMoveTo" }
+  btn_ok: { automation_id: "BtnOK" }
+  btn_refresh_data: { automation_id: "BtnRefreshData" }
+  btn_refresh_log: { automation_id: "BtnRefreshLog" }
+  btn_rename_category: { automation_id: "BtnRenameCategory" }
+  btn_search: { automation_id: "BtnSearch" }
+  btn_select_category: { automation_id: "BtnSelectCategory" }
+  btn_start_monitoring: { automation_id: "BtnStartMonitoring" }
+  close_button: { automation_id: "CloseButton" }
+  disk_type_block_policy_editor: { automation_id: "DiskTypeBlockPolicyEditor" }
+  enable_action: { automation_id: "EnableAction" }
+  file_io_denied_process_list: { automation_id: "FileIODeniedProcessList" }
+  file_io_policy_items: { automation_id: "FileIOPolicyItems" }
+  file_io_policy_logs: { automation_id: "FileIOPolicyLogs" }
+  file_path_text_box: { automation_id: "FilePathTextBox" }
+  filter_button: { automation_id: "FilterButton" }
+  new_file_io_policy_item_list: { automation_id: "NewFileIOPolicyItemList" }
+  organizations: { automation_id: "Organizations" }
+  policies: { automation_id: "Policies" }
+  process_info_list: { automation_id: "ProcessInfoList" }
+  search_keyword: { automation_id: "SearchKeyword" }
+  search_results: { automation_id: "SearchResults" }
+  text_box_one: { automation_id: "TextBoxOne" }
+  use_export_disk_quota: { automation_id: "UseExportDiskQuota" }
+  use_off_temp_disk_quota: { automation_id: "UseOffTempDiskQuota" }
+  use_on_temp_disk_quota: { automation_id: "UseOnTempDiskQuota" }
+
+renewal_wizard_ids:   # 리뉴얼 마법사 창(대외용 웹링크 복사·대외용 링크메일)에만 있는 단추 — 이 창은 aid 1/2·승인권자 콤보가 없어 이 단추로 '본 창'을 알아본다(10/19 실측)
+  next_btn: { automation_id: "NextBtn" }
+  back_btn: { automation_id: "BackBtn" }
+  send_btn: { automation_id: "SendBtn" }
+  cancel_btn: { automation_id: "CancelBtn" }
+
+export_wizard_ids:   # 외부DRM 반출 신청 마법사 v2(WPF) — ExportRequestDialogV2.AID 표(실측 2026-09-18~)
+  add_file: { automation_id: "AddFileBtn" }
+  add_folder: { automation_id: "AddFolderBtn" }
+  approver: { automation_id: "ApproverIDCb" }
+  back: { automation_id: "BackBtn" }
+  cancel: { automation_id: "CancelBtn" }
+  edit_allow: { automation_id: "EditAllowRd" }
+  email: { automation_id: "autoTextBox" }
+  file_count: { automation_id: "headerFileCntLabel" }
+  next: { automation_id: "NextBtn" }
+  otp: { automation_id: "CertOTPCb" }
+  reason: { automation_id: "ReasonForRequestTb" }
+  sec_level: { automation_id: "secLevelDisplayTb" }
+  send: { automation_id: "SendBtn" }
+  close_button: { automation_id: "CloseButton" }

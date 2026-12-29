@@ -1,0 +1,142 @@
+"""Windows 탐색기 제어: 파일 선택과 우클릭 메뉴."""
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+from automation import uia
+from automation.ui_inspect import MENU_CLASS, visible_windows
+from automation.window_control import wait_until
+
+# ClouDoc 기능은 부서문서함(Y:)과 개인문서함(Z:)에서만 사용할 수 있다.
+CLOUDOC_DRIVES = ("Y:", "Z:")
+
+# 탐색기 선택 옵션: 선택(1) + 다른 선택 해제(4) + 화면에 보이게(8) + 포커스(16)
+SELECT_ONLY = 1 | 4 | 8 | 16
+
+
+def same_path(a, b) -> bool:
+    return os.path.normcase(os.path.normpath(str(a))) == os.path.normcase(os.path.normpath(str(b)))
+
+
+def on_cloudoc_drive(path) -> bool:
+    """ClouDoc 기능을 쓸 수 있는 드라이브의 경로인지 확인한다."""
+    return Path(path).drive.upper() in CLOUDOC_DRIVES
+
+
+def select_file(path: Path, timeout: float, stop_event) -> int | None:
+    """탐색기로 폴더를 열어 파일 하나만 선택하고 창 번호를 돌려준다."""
+    import win32com.client
+    shell = win32com.client.Dispatch("Shell.Application")
+
+    def folder_windows() -> dict:
+        found = {}
+        for window in shell.Windows():
+            try:
+                if same_path(window.Document.Folder.Self.Path, path.parent):
+                    found[int(window.HWND)] = window
+            except Exception:  # 아직 열리는 중이거나 일반 폴더가 아닌 창은 건너뛴다.
+                continue
+        return found
+
+    already_open = set(folder_windows())
+    started = time.monotonic()
+    subprocess.Popen(f'explorer.exe "{path.parent}"')
+
+    def selected_window():
+        for handle, window in folder_windows().items():
+            # 새 창을 우선 사용한다. 3초가 지나도 없으면 원래 열려 있던 창을 쓴다.
+            if handle in already_open and time.monotonic() - started < 3:
+                continue
+            try:
+                selected = [item.Path for item in window.Document.SelectedItems()]
+                if len(selected) == 1 and same_path(selected[0], path):
+                    return handle
+                window.Document.SelectItem(window.Document.Folder.ParseName(path.name), SELECT_ONLY)
+            except Exception:  # 목록을 불러오는 중이면 다음 차례에 다시 시도한다.
+                continue
+        return None
+
+    return wait_until(selected_window, timeout, stop_event)
+
+
+def bring_to_front(window_handle: int) -> None:
+    from pywinauto import Desktop
+    Desktop(backend="uia").window(handle=window_handle).wrapper_object().set_focus()
+
+
+def refresh(window_handle: int) -> bool:
+    """탐색기 창에서 F5(새로 고침)를 누른다. 창이 맨 앞에 없으면 누르지 않고 False."""
+    import win32gui
+    from pywinauto.keyboard import send_keys
+    if win32gui.GetForegroundWindow() != window_handle:
+        return False
+    send_keys("{F5}")
+    return True
+
+
+def right_click_selected(window_handle: int, path: Path, timeout: float, stop_event) -> bool:
+    """선택된 파일의 우클릭 메뉴를 연다.
+
+    파일 항목을 UI 요소로 찾으면 우클릭하고 True를 돌려준다.
+    찾지 못하면 좌표를 추측하지 않고, 선택된 파일의 메뉴를 여는
+    키보드 단축키(Shift+F10)를 사용하고 False를 돌려준다.
+    """
+    import win32gui
+    from pywinauto import Desktop
+    from pywinauto.keyboard import send_keys
+    window = Desktop(backend="uia").window(handle=window_handle).wrapper_object()
+    window.set_focus()
+    names = {path.name, path.stem}  # 탐색기에서 확장자를 숨긴 경우도 허용
+
+    def find_item():
+        items = [item for item in window.descendants(control_type="ListItem")
+                 if item.element_info.name.strip() in names and item.is_selected()]
+        return items[0] if len(items) == 1 else None
+
+    item = wait_until(find_item, timeout, stop_event)
+    if item is None:
+        if win32gui.GetForegroundWindow() != window_handle:
+            raise RuntimeError("탐색기 창이 맨 앞에 있지 않아 메뉴를 열지 않음")
+        send_keys("+{F10}")
+        return False
+
+    cells = [c for c in item.children()
+             if c.element_info.automation_id == "System.ItemNameDisplay"]
+    target = cells[0] if cells else item
+    area = target.rectangle()
+    # 요소 안쪽의 파일 이름 부분을 누른다.
+    point = (min(15, area.width() // 2), area.height() // 2)
+    # Windows 11은 Shift를 함께 눌러야 ClouDoc 메뉴가 있는 기존 메뉴가 열린다.
+    pressed = "shift" if sys.getwindowsversion().build >= 22000 else ""
+    target.click_input(button="right", coords=point, pressed=pressed)
+    return True
+
+
+def menu_items() -> list:
+    """현재 열려 있는 우클릭 메뉴의 항목들."""
+    from pywinauto import Desktop
+    items = []
+    for window in visible_windows():
+        if window["class"] == MENU_CLASS:
+            try:
+                menu = Desktop(backend="uia").window(handle=window["handle"]).wrapper_object()
+                items += menu.descendants(control_type="MenuItem")
+            except Exception:  # 읽는 사이에 닫힌 메뉴는 건너뛰고, 호출한 쪽에서 다시 시도한다.
+                continue
+    return items
+
+
+def menu_names() -> str:
+    return ", ".join(uia.name_of(i) for i in menu_items()) or "없음"
+
+
+def find_menu_item(label: str):
+    """이름 전체가 일치하는 메뉴 하나를 찾는다. 하나가 아니면 None.
+
+    '반출 신청'은 '반출 신청(X)...'과 일치하지만 '외부DRM 반출 신청(D)...'과는 일치하지 않는다.
+    '문서링크 복사'도 '보안 문서링크 복사(O)...'와 일치하지 않는다.
+    """
+    return uia.only([i for i in menu_items()
+                     if uia.label_pattern(label).fullmatch(uia.normalize(uia.name_of(i))) and i.is_enabled()])

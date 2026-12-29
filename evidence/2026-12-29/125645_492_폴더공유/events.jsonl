@@ -1,0 +1,25 @@
+{"number": 1, "time": "2026-12-29 12:56:45.512", "step": "01테스트데이터", "kind": "단계 시작", "action": "테스트데이터", "target": "테스트 폴더와 문서 4개가 준비됨", "status": "기록", "error": "", "screenshot": ""}
+{"number": 2, "time": "2026-12-29 12:56:45.515", "step": "01테스트데이터", "kind": "화면 전환", "action": "시작 화면", "target": "열린 창 5개", "status": "기록", "error": "", "screenshot": ""}
+{"number": 3, "time": "2026-12-29 12:56:45.519", "step": "01테스트데이터", "kind": "단계 종료", "action": "테스트데이터", "target": "생성: 없음 / 이미 있어 건너뜀: 폴더, 테스트문서1.xlsx, 테스트문서2.pptx, 테스트문서3.docx, 테스트문서4.txt", "status": "PASS", "error": "", "screenshot": ""}
+{"number": 4, "time": "2026-12-29 12:56:45.519", "step": "02공유폴더준비", "kind": "단계 시작", "action": "공유폴더준비", "target": "공유할 폴더에 테스트 문서 4개만 있음", "status": "기록", "error": "", "screenshot": ""}
+{"number": 5, "time": "2026-12-29 12:56:45.721", "step": "02공유폴더준비", "kind": "단계 종료", "action": "공유폴더준비", "target": "Y:\\자동화도구테스트\\공유폴더: 복사 테스트문서1.xlsx, 테스트문서2.pptx, 테스트문서3.docx, 테스트문서4.txt (나머지는 이미 있음)", "status": "PASS", "error": "", "screenshot": ""}
+{"number": 6, "time": "2026-12-29 12:56:45.722", "step": "03폴더선택", "kind": "단계 시작", "action": "폴더선택", "target": "탐색기에서 공유할 폴더만 선택됨", "status": "기록", "error": "", "screenshot": ""}
+{"number": 7, "time": "2026-12-29 12:56:47.685", "step": "03폴더선택", "kind": "화면 전환", "action": "창 열림", "target": "자동화도구테스트 [explorer.exe]", "status": "기록", "error": "", "screenshot": ""}
+{"number": 8, "time": "2026-12-29 12:56:48.431", "step": "03폴더선택", "kind": "동작", "action": "폴더 선택", "target": "Y:\\자동화도구테스트\\공유폴더", "status": "수행", "error": "", "screenshot": ""}
+{"number": 9, "time": "2026-12-29 12:56:49.386", "step": "03폴더선택", "kind": "화면 전환", "action": "화면 내용 변경", "target": "자동화도구테스트 [explorer.exe] 새 글자: 1개 항목 선택함", "status": "기록", "error": "", "screenshot": ""}
+{"number": 10, "time": "2026-12-29 12:56:49.543", "step": "03폴더선택", "kind": "단계 종료", "action": "폴더선택", "target": "선택됨: Y:\\자동화도구테스트\\공유폴더", "status": "PASS", "error": "", "screenshot": ""}
+{"number": 11, "time": "2026-12-29 12:56:49.544", "step": "04공유메뉴", "kind": "단계 시작", "action": "공유메뉴", "target": "'공유' 아래에 '공유 설정'이 있음", "status": "기록", "error": "", "screenshot": ""}
+{"number": 12, "time": "2026-12-29 12:56:50.612", "step": "04공유메뉴", "kind": "동작", "action": "우클릭", "target": "공유폴더", "status": "수행", "error": "", "screenshot": ""}
+{"number": 13, "time": "2026-12-29 12:56:50.746", "step": "04공유메뉴", "kind": "화면 전환", "action": "메뉴 열림", "target": "우클릭 메뉴", "status": "기록", "error": "", "screenshot": ""}
+{"number": 14, "time": "2026-12-29 12:56:51.248", "step": "04공유메뉴", "kind": "화면 전환", "action": "메뉴 열림 + 화면 내용 변경", "target": "우클릭 메뉴 / 자동화도구테스트 [explorer.exe] 새 글자: 공유(S), 공유 설정(H)..., 공유 폴더 목록(L)...", "status": "기록", "error": "", "screenshot": ""}
+{"number": 15, "time": "2026-12-29 12:56:51.663", "step": "04공유메뉴", "kind": "동작", "action": "메뉴 클릭", "target": "공유", "status": "수행", "error": "", "screenshot": ""}
+{"number": 16, "time": "2026-12-29 12:56:53.267", "step": "04공유메뉴", "kind": "캡처", "action": "공유폴더 폴더를 마우스 오른쪽 버튼으로 누르고 [공유] → [공유 설정] 메뉴를 선택합니다.", "target": "", "status": "기록", "error": "", "screenshot": "캡처/01_공유메뉴.png"}
+{"number": 17, "time": "2026-12-29 12:56:53.268", "step": "04공유메뉴", "kind": "단계 종료", "action": "공유메뉴", "target": "'공유' → '공유 설정' 메뉴 확인", "status": "PASS", "error": "", "screenshot": ""}
+{"number": 18, "time": "2026-12-29 12:56:53.269", "step": "05공유설정화면", "kind": "단계 시작", "action": "공유설정화면", "target": "공유하지 않은 상태의 공유 설정 창이 열림", "status": "기록", "error": "", "screenshot": ""}
+{"number": 19, "time": "2026-12-29 12:56:54.231", "step": "05공유설정화면", "kind": "화면 전환", "action": "대화상자 열림 + 메뉴 닫힘", "target": "공유폴더 속성 [explorer.exe] / #32768 / #32768", "status": "기록", "error": "", "screenshot": ""}
+{"number": 20, "time": "2026-12-29 12:56:54.556", "step": "05공유설정화면", "kind": "동작", "action": "메뉴 클릭", "target": "공유 설정", "status": "수행", "error": "", "screenshot": ""}
+{"number": 21, "time": "2026-12-29 12:56:55.191", "step": "05공유설정화면", "kind": "캡처", "action": "이미 공유된 폴더의 공유 설정 화면입니다.", "target": "", "status": "기록", "error": "", "screenshot": "캡처/02_공유설정화면.png"}
+{"number": 22, "time": "2026-12-29 12:56:55.500", "step": "05공유설정화면", "kind": "화면 전환", "action": "창 닫힘 + 화면 내용 변경", "target": "공유폴더 속성 / 자동화도구테스트 [explorer.exe] 새 글자: 없음", "status": "기록", "error": "", "screenshot": ""}
+{"number": 23, "time": "2026-12-29 12:56:55.951", "step": "05공유설정화면", "kind": "동작", "action": "클릭", "target": "취소", "status": "수행", "error": "", "screenshot": ""}
+{"number": 24, "time": "2026-12-29 12:56:56.386", "step": "05공유설정화면", "kind": "실패 화면", "action": "전체 화면 저장", "target": "", "status": "기록", "error": "", "screenshot": "실패화면.png"}
+{"number": 25, "time": "2026-12-29 12:56:56.387", "step": "05공유설정화면", "kind": "단계 종료", "action": "공유설정화면", "target": "바꾸지 않고 멈춤. 폴더 우클릭 → [공유] → [공유 폴더 목록]에서 공유를 해제한 뒤 다시 실행하세요", "status": "FAIL", "error": "이미 공유된 폴더", "screenshot": ""}

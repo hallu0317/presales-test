@@ -1,0 +1,182 @@
+"""모든 테스트가 함께 쓰는 단계 실행기.
+
+각 단계 함수는 (판정, 실제 결과)를 돌려준다.
+실행기가 시간 측정, 화면 캡처, 로그 기록, 오류 처리를 맡는다.
+"""
+import threading
+import time
+import traceback
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+
+import config
+from automation.recorder import Recorder
+from automation.screenshot import safe_name, wait_settled
+
+PASS = "PASS"
+FAIL = "FAIL"
+WARNING = "WARNING"
+NOT_TESTED = "NOT_TESTED"
+
+
+class StopRequested(Exception):
+    """단계 실행 중에 사용자가 중단을 요청함."""
+
+
+class StepFailed(Exception):
+    """원인이 분명한 실패. 예: raise StepFailed("복사 실패", "클립보드가 바뀌지 않음")"""
+
+    def __init__(self, cause: str, message: str):
+        super().__init__(message)
+        self.cause = cause
+
+
+@dataclass
+class Step:
+    """실행할 단계 하나."""
+    name: str
+    expected: str
+    action: Callable[[], tuple]
+
+
+@dataclass
+class StepResult:
+    """단계 하나의 결과. 5단계에서 이 내용을 보고서에 그대로 사용한다."""
+    test_name: str
+    step_name: str
+    expected: str
+    actual: str = ""
+    status: str = NOT_TESTED
+    started_at: str = ""
+    seconds: float = 0.0
+    screenshot: str = ""
+    error: str = ""
+    cause: str = ""     # 실패 원인 분류 (README의 표 참고)
+
+
+class TestRun:
+    """테스트 한 번의 실행. 결과는 evidence/날짜/시각_테스트명/ 에 저장된다."""
+
+    def __init__(self, test_name: str, steps: list[Step], *, stop_on_fail: bool = True,
+                 stop_event: threading.Event | None = None,
+                 watch: str = "",
+                 on_log: Callable[[str], None] = print,
+                 on_step: Callable[[int, int, str], None] = lambda *_: None,
+                 on_result: Callable[[StepResult], None] = lambda _: None):
+        """watch: ""=화면 감시 안 함, "screen"=화면 전환을 글로 기록, "tree"=창 캡처와 UI 구조까지 저장"""
+        self.test_name = test_name
+        self.steps = steps
+        self.stop_on_fail = stop_on_fail
+        self.stop_event = stop_event or threading.Event()
+        self.on_log, self.on_step, self.on_result = on_log, on_step, on_result
+        self.results: list[StepResult] = []
+        now = datetime.now()
+        # 밀리초까지 넣어 연속 실행해도 폴더가 겹치지 않게 한다.
+        stamp = now.strftime("%H%M%S_%f")[:-3]
+        self.folder: Path = (config.EVIDENCE_DIR / now.strftime("%Y-%m-%d")
+                             / f"{stamp}_{safe_name(test_name)}")
+        self.recorder = Recorder(self.folder, test_name, self.log)
+        self.watch = watch
+        self.watcher = None
+        self.cleanup = None     # 중단하거나 끝났을 때 한 번 부르는 함수 (따로 실행한 프로그램 정리)
+        self.log_lock = threading.Lock()  # 화면 감시 스레드도 같은 로그에 쓴다.
+
+    def log(self, message: str) -> None:
+        """화면과 run.log 파일에 함께 기록한다. 비밀번호를 넘기지 말 것."""
+        line = f"{datetime.now():%H:%M:%S} {message}"
+        with self.log_lock, open(self.folder / "run.log", "a", encoding="utf-8") as file:
+            file.write(line + "\n")
+        self.on_log(line)
+
+    def execute(self) -> list[StepResult]:
+        self.folder.mkdir(parents=True, exist_ok=True)
+        self.log(f"[{self.test_name}] 시작")
+        if self.watch:
+            from automation.screen_watcher import ScreenWatcher
+            self.watcher = ScreenWatcher(self.recorder, save_tree=self.watch == "tree")
+            self.watcher.start()
+        try:
+            self._run_steps()
+        finally:
+            if self.cleanup:
+                try:
+                    self.cleanup()
+                except Exception:  # 정리에 실패해도 보고서는 남긴다.
+                    self.log(traceback.format_exc())
+            if self.watcher:
+                self.watcher.stop()
+            summary = summary_text(self.results)
+            path = self.recorder.write_timeline(self.results, summary)
+            self.log(f"[{self.test_name}] 종료: {summary}")
+            self.log(f"타임라인: {path}")
+        return self.results
+
+    def _run_steps(self) -> None:
+        skip_reason = ""
+        for number, step in enumerate(self.steps, start=1):
+            if self.stop_event.is_set():
+                skip_reason = "사용자가 중단함"
+            if skip_reason:
+                result = StepResult(self.test_name, step.name, step.expected, skip_reason)
+            else:
+                self.on_step(number, len(self.steps), step.name)
+                result = self._run_step(number, step)
+                if result.status == FAIL and self.stop_on_fail:
+                    skip_reason = f"앞 단계 실패로 미실행 ({step.name})"
+            self.results.append(result)
+            cause = f"[{result.cause}] " if result.cause else ""
+            self.log(f"{result.status:<10} {step.name} - {cause}{result.actual}")
+            self.on_result(result)
+
+    def _run_step(self, number: int, step: Step) -> StepResult:
+        result = StepResult(self.test_name, step.name, step.expected,
+                            started_at=datetime.now().isoformat(sep=" ", timespec="seconds"))
+        self.recorder.start_step(f"{number:02d}{step.name}")
+        self.recorder.record("단계 시작", step.name, step.expected)
+        start = time.perf_counter()
+        try:
+            # 단계 함수는 (판정, 실제 결과) 또는 (판정, 실제 결과, 원인)을 돌려준다.
+            result.status, result.actual, *cause = step.action()
+            result.cause = cause[0] if cause else ""
+        except StopRequested:
+            result.actual = "사용자가 중단함"  # 판정은 기본값인 NOT_TESTED로 남는다.
+        except StepFailed as error:
+            result.status, result.cause, result.actual = FAIL, error.cause, str(error)
+        except Exception as error:  # 어떤 오류든 FAIL로 남기고 프로그램은 계속 살아 있게 한다.
+            result.status, result.cause = FAIL, "예상하지 못한 오류"
+            result.actual = "실행 중 오류 발생"
+            result.error = f"{type(error).__name__}: {error}"
+            self.log(traceback.format_exc())
+        result.seconds = round(time.perf_counter() - start, 2)
+
+        if result.status == FAIL and not self.recorder.external:
+            wait_settled(3)  # 늦게 그려지는 창이나 오류 팝업까지 증빙에 담는다.
+            self.recorder.failure()
+        if result.status == PASS and self.recorder.shot_error:  # 증빙이 없으면 PASS로 확정하지 않는다.
+            result.status, result.cause = WARNING, "증빙 화면 없음"
+            result.actual += f" ({self.recorder.shot_error})"
+
+        reason = " / ".join(x for x in (result.cause, result.error) if x)
+        event = self.recorder.record("단계 종료", step.name, result.actual, result.status, reason)
+        if result.status == FAIL and self.watcher:
+            self.watcher.save_failure_tree(event.number)
+        if self.recorder.step_shot:
+            result.screenshot = str(self.folder / self.recorder.step_shot)
+        return result
+
+
+def summarize(results: list[StepResult]) -> dict:
+    """건수, 성공률, 소요 시간 집계. 성공률 = PASS / 전체 (미실행도 분모에 포함)."""
+    counts = {s: sum(r.status == s for r in results) for s in (PASS, FAIL, WARNING, NOT_TESTED)}
+    total = len(results)
+    return {"total": total, **counts,
+            "success_rate": round(counts[PASS] / total * 100, 1) if total else 0.0,
+            "seconds": round(sum(r.seconds for r in results), 2)}
+
+
+def summary_text(results: list[StepResult]) -> str:
+    s = summarize(results)
+    return (f"전체 {s['total']} · 성공 {s[PASS]} · 실패 {s[FAIL]} · 경고 {s[WARNING]} · "
+            f"미실행 {s[NOT_TESTED]} · 성공률 {s['success_rate']}% · {s['seconds']}초")

@@ -1,0 +1,23 @@
+@echo off
+pushd "%~dp0"
+set "VENV=%USERPROFILE%\ClouDoc_AutoTest_venv"
+echo [1/2] Creating Python environment: %VENV%
+py -3.12 -m venv "%VENV%"
+if errorlevel 1 goto nopython
+echo [2/2] Installing libraries...
+"%VENV%\Scripts\python.exe" -m pip install --disable-pip-version-check -r requirements.txt
+if errorlevel 1 goto failed
+echo.
+echo Setup complete. Double-click run.bat to start.
+pause
+exit /b 0
+:nopython
+echo.
+echo Python 3.12 was not found. See README.md.
+pause
+exit /b 1
+:failed
+echo.
+echo Library installation failed. Check the network and see README.md.
+pause
+exit /b 1

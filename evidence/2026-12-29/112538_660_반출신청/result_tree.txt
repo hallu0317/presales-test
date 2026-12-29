@@ -1,0 +1,9 @@
+[1] "반출 신청" | #32770 | C:\Program Files\NetID\PlusDrive\PlusDrive.exe
+Window | 이름="반출 신청" | AutomationId="" | 클래스="#32770" | 위치=(L760, T372, R1159, B509)
+  Text | 이름="반출 신청 진행 중입니다.     잠시만 기다려 주시기 바랍니다." | AutomationId="3428" | 클래스="Static" | 위치=(L831, T414, R1136, B450)
+  Image | 이름="반출 신청 진행 중입니다.     잠시만 기다려 주시기 바랍니다." | AutomationId="3427" | 클래스="Static" | 위치=(L780, T414, R812, B446)
+  Text | 이름="반출 신청 진행 중입니다.     잠시만 기다려 주시기 바랍니다." | AutomationId="3429" | 클래스="Static" | 위치=(L780, T460, R1029, B475)
+  Text | 이름="[ 1 / 1 ]" | AutomationId="3430" | 클래스="Static" | 위치=(L1041, T460, R1143, B475)
+  ProgressBar | 이름="[ 1 / 1 ]" | AutomationId="3431" | 클래스="msctls_progress32" | 위치=(L780, T475, R1141, B490)
+  TitleBar | 이름="" | AutomationId="" | 클래스="" | 위치=(L768, T375, R1151, B403) | 값="반출 신청"
+

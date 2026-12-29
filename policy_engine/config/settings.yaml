@@ -1,0 +1,283 @@
+# Cloudoc E2E 실행 설정
+# 환경별 값은 이 파일을 복사해 --config 로 지정하거나, CLOUDOC_E2E_* 환경변수로 덮어쓴다.
+#   예) CLOUDOC_E2E__WINDOWS__APP__PROCESS=CloudocExplorer.exe
+
+run:
+  # 대시보드 연동 시 어떤 제품/버전의 실행인지 식별하는 값
+  product: "Cloudoc"
+  # 비워 두면 실행할 때 제품에서 직접 읽는다(HKLM\SOFTWARE\NetID\PlusDrive).
+  # 손으로 적으면 반드시 낡는다 - 특별한 이유가 없으면 비워 둘 것.
+  version: ""                 # 자동 감지. 강제 지정이 필요할 때만 예: "3.235"
+  environment: "local"        # local | dev | stage | prod
+  executed_by: ""             # 비우면 OS 사용자명
+  # 대상 서버. 비우면 web.base_url 의 호스트(예 192.168.200.7)를 쓴다. 서버마다 문서·정책이
+  # 달라 결과를 서버별로 나눠 봐야 한다. 에이전트가 붙은 서버는 따로 읽지 않으니 섞어 쓸 땐 확인.
+  server: ""
+  # 멈춤 감시(11/18, src/cloudoc_e2e/core/hang_watch.py) — 테스트 도는 스레드가 이만큼(초) 아무 기록이 없으면:
+  #   trace_s 위치를 results/<실행>/hang_trace.txt 에 · popup_s 에이전트 안내 팝업 닫아 봄 · abort_s 그 테스트를 실패로 끊고 다음으로(웹 응답에 묶였으면 웹 드라이버를 끊어 풂 — 11/24)
+  #   · exit_s 그래도 안 풀리면 pytest 를 끝냄(밤새 서 있지 않게). 비우면 기본값(10·12·20·30분).
+  hang_watch: {trace_s: 600, popup_s: 720, abort_s: 1200, exit_s: 1800}
+
+windows:
+  app:
+    # 아래 셋 중 채워진 값으로 순서대로 연결을 시도한다.
+    # 실측(호스트 ClouDoc 3.235 / VM 3.234): ClouDoc 은 보안 드라이브를 마운트하고 "탐색기" 는
+    # Windows 파일 탐색기다. 창 이름 예: "개인문서함 (Z:) - 파일 탐색기"
+    # 자체 탐색기 앱을 쓰는 배포판이면 여기를 그 앱 제목으로 바꾼다.
+    process: ""                       # 파일 탐색기면 비워 둔다(explorer.exe)
+    # 창이 안 열려 있으면 이 폴더를 탐색기로 연다. 테스트 전 수동 준비를 없애는 용도.
+    #
+    # ★ 드라이브 문자는 장비마다 다르다. **볼륨 이름으로 적는다.**
+    #   실측(2026-09-15) 호스트 Z:개인문서함 X:공유문서함 Y:TEAMDRIVE
+    #                    VM     Z:개인문서함 U:공유문서함 X:(NETIDQA 가 있는 문서함)
+    #
+    #   "개인문서함"           -> 그 장비의 개인문서함 드라이브 루트
+    #   "부서문서함\NETIDQA"   -> 그 문서함의 NETIDQA 폴더
+    #   "Z:\\"                 -> 드라이브 문자로 직접 지정(하위 호환)
+    #
+    #   이름이 붙은 문서함이 없으면 무엇이 마운트돼 있는지 보여 주며 실패한다.
+    explorer_path: "개인문서함"
+    # 문서함마다 창 제목이 다르다(개인문서함 (Z:) / 공유문서함 (X:) / TEAMDRIVE (Y:) ...).
+    # 그래서 제목은 넓게 두고, 어느 창을 쓸지는 아래 explorer_path 의 드라이브로 고른다.
+    # ★ 11/30 Win10 VM(200.5): Win10 탐색기 창 제목은 '품질보증팀'뿐이라(Win11 은 '품질보증팀 - 파일 탐색기') '.*파일 탐색기.*' 로는
+    #   창을 못 찾아 승인 권한 점검부터 막혔다 → 제목은 비어 있지만 않으면 된다. 탐색기인지는 창 종류(CabinetWClass,
+    #   locators explorer.window), 어느 창인지는 explorer_path 의 드라이브·폴더 이름·셸 경로로 고른다(CloudocApp._select_target_window).
+    window_title_re: ".+"
+    launch_path: ""                   # 비어 있으면 실행하지 않고 attach 만 시도
+    attach_timeout: 5                 # 이미 떠 있는 창을 찾는 대기 시간(없으면 빨리 실패)
+    launch_timeout: 30
+  timeouts:
+    default: 10        # 일반 요소 탐색
+    dialog: 20         # 창/다이얼로그 등장
+    menu: 5            # 컨텍스트 메뉴 등장
+    action: 5          # 클릭 후 상태 변화
+    poll_interval: 0.3
+    change_dialog: 40  # 보안등급·보존기한 변경 신청 창(웹 화면, LOADING) — 11/30 Win10·200.5 에서 12초 넘게 걸림. 안 뜨면 15초 더 보고 늦게 뜬 창은 닫음
+  # 트레이 아이콘(알림 관리 등을 여는 진입점). 아이콘 이름은 **도메인 이름**이라
+  # 환경마다 다르다(실측 VM: NETIDQA). 비우면 시스템 아이콘을 제외한 것을 찾는다.
+  tray:
+    icon_name: ""              # 비우면 실행 중인 에이전트에서 읽는다(도메인 이름 — 200.7 은 NETIDQA). 10/12
+  context_menu:
+    # message:     WM_CONTEXTMENU 전송 (lParam=-1, 현재 선택 항목 대상).
+    #              전면 창이 아니어도 동작한다. 좌표를 쓰지 않는다. -> 기본값
+    # keyboard:    Application 키(VK_APPS) 전송. 전면 창일 때만 동작한다.
+    #              실측: 반출 신청 창을 닫은 직후 등 전면이 아닐 때 간헐 실패.
+    # right_click: 좌표 기반 우클릭. 폴백 전용이며 아래 옵션으로 켜야 쓴다.
+    # 지정한 전략이 실패하면 나머지 전략을 순서대로 시도한다.
+    open_strategy: "message"
+    allow_right_click_fallback: false
+  # 실패 시 창 이미지를 남긴다(증적용). UI 판단에는 사용하지 않는다.
+  capture_on_failure: true
+  # 실패 시 UIA 트리를 텍스트로 덤프한다. 로케이터 디버깅에 가장 유용.
+  dump_tree_on_failure: true
+  dump_tree_depth: 6
+
+web:
+  # 관리자 콘솔 / 사용자 웹. 계정별 세션을 파일로 두고 재사용한다.
+  #
+  # ★ 비밀번호는 여기에도, 코드에도 넣지 않는다.
+  #   scripts/save_login.py 로 한 번 직접 로그인하면 세션만 저장된다.
+  # ★ 비워 둔다(12/22) — PoC·고객사마다 서버가 바뀐다. 화면 [+ 새 서버]에서 추가하면 이 PC 에만
+  #   settings.server-<이름>.yaml 로 저장된다(git 제외). 명령으로 돌릴 땐 pytest --server <이름>.
+  base_url: ""
+  # 로그인 페이지는 역할 공용이다. 로그인하면 계정 역할에 따라 서버가 보내 준다.
+  login_path: "/websvc/index/index_service.jsp"
+  # 로그인 후 도착지. 비워 두면 login_path 로 들어가 서버가 보내 주는 곳을 쓴다.
+  #   save_login.py 가 실제 도착 주소를 알려주므로 그 값을 받아 적는다.
+  paths:
+    admin: "/"                                   # 관리자: 로그인 후 콘솔로 도착
+    approver: "/websvc/index/main.jsp"           # 사용자 웹 승인권자: 로그인 후 메인
+  # 반출 결재함(실측 2026-09-15, 200.7). 서버 바뀌면 재측정. docs/web_approval.md 참고.
+  approval:
+    doc_export: "/filtersvc2/approval_doc_export_list.jsp"
+  # 사설 인증서라 검증을 끈다(내부 서버).
+  ignore_https_errors: true
+  headless: true
+  # 번들 chromium 은 이 장비에서 헤드풀 실행이 막힌다(spawn UNKNOWN).
+  # 화면을 봐야 할 때는 시스템에 설치된 Chrome 을 쓴다.
+  channel: "chrome"
+  timeout: 15000
+  # 저장된 로그인 세션 위치. gitignore 대상이며 비밀번호만큼 민감하다.
+  auth_dir: ".auth"
+  # admin 재로그인 전체 상한을 실행 시간에 맞추는 기준(분). 11/23 관찰: 200.7 admin 세션이 쓰는 중에도 로그인 후 20~21분이면 끝남
+  #   → 상한 = 첫 로그인부터 지난 시간 ÷ 이 값 + 3 (최소 12). 서버 세션 시간이 다르면 이 값을 바꾼다(web/auto_login.admin_total_limit).
+  admin_session_minutes: 20
+  # 11/23 측정용: 브라우저가 받는 파일을 임시 폴더(%TEMP%, ClouDoc 임시폴더 정책 대상) 대신 실행 폴더 아래 downloads 에 받는다.
+  #   문서링크 로그인 없는 창이 받기 시작한 직후 드라이버가 말없이 꺼지는 문제(docs/known_issues.md 11/23)를 비교하려는 스위치.
+  #   켜려면 settings.local.yaml 에 web: {downloads_to_run_dir: true}. 기본은 끔(예전대로).
+  downloads_to_run_dir: false
+  # 12/08: 웹 단계 기록(실패한 테스트의 trace_*.zip, 하나 ~18MB)은 전체를 이 MB 아래로 — 실행을 시작할 때 넘으면 오래된 실행의
+  #   zip 부터 지운다(run.json·사진·로그는 그대로). 0 = 안 지움
+  trace_keep_mb: 1024
+
+report:
+  output_dir: "results"
+  # 실행 1건당 디렉터리를 만들고 그 안에 run.json / <nodeid>.json / 증적을 남긴다.
+  per_test_file: true
+  pretty: true
+
+# 결과 화면 [구글 시트에 올리기](10/23) — 팀 TC 구글 시트에 붙인 Apps Script 웹 앱(tools/gsheet/설치방법.txt).
+# '나만' 접근으로 배포해서 팀 구글 계정으로 로그인한 브라우저에서만 열린다 → URL 은 비밀이 아니다. 비어 있으면 버튼이 안내만 한다.
+gsheet:
+  web_app_url: ""   # 우리 팀 시트에 tools/gsheet 를 붙여 배포한 뒤 그 URL 을 넣는다(원래 팀 시트 URL 은 지웠다 — 남의 시트에 쓰지 않게)
+  # 11/03: 시트 머리글에 서버 표시가 없는 결과 열('Chrome'·'Edge')의 주인 서버. 다른 서버 결과는 '200.5 Chrome'처럼
+  #   그 서버 표시가 든 열이 있을 때만 쓴다(없으면 미리보기 '이 서버 칸 없음'). 비우면 기준 서버.
+  default_server: ""
+
+test_data:
+  # ★ 계정(로그인 ID·표시 이름)·부서 id 는 여기 적지 않는다. 팀이 같이 쓰는 파일이라
+  #   누군가의 계정이 기본값이 된다. 각자 config/settings.local.yaml(git 제외)에 적는다.
+  #   비어 있으면 그 계정이 필요한 테스트는 "채우라"는 메시지와 함께 skip 한다.
+  #   웹 세션 이름은 계정이 아니라 **역할**로 쓴다: admin / applicant·user_a(신청자) / approver(승인권자).
+  #
+  # 비우면 테스트가 대상 문서를 **직접 만들어 쓰고 끝나면 지운다**(권장).
+  # 환경마다 파일을 미리 만들어 둘 필요가 없다. 방금 만든 파일은 신청 이력·등급·
+  # 보존 기한이 없다는 것이 보장되므로 결과가 이전 실행에 오염되지 않는다.
+  #
+  # 이름을 적으면 그 파일을 쓴다. 등급이 붙은 문서처럼 **만들 수 없는 것**을
+  # 검증할 때만 지정한다. 그 파일이 없으면 fail 이 아니라 skip 이다.
+  # (탐색기가 확장자를 숨겨도 자동 대응한다)
+  target_file: ""
+  # 비우면 목록의 첫 번째를 고른다. 승인권자 구성은 환경마다 다르므로 기본은 비워 둔다.
+  # 특정 인물을 검증해야 할 때만 지정한다.
+  # 이름 / 로그인ID / 표시문자열 아무거나 가능: "홍길동" | "gdhong" | "홍길동(gdhong) - 설계팀1"
+  approver: ""
+  # 제목(S) - 이 값이 곧 **상관 ID** 다. 웹 결재 화면에서 이 문자열로 신청 건을 찾는다.
+  #   {id} -> 실행 시각 기반 고유값으로 치환 (예: E2E-20260915-111530-4f2a)
+  # 고정 문자열을 쓰면 두 번째 실행부터 어느 게 이번 건인지 구분할 수 없다.
+  # 비우면 제목 입력 단계를 건너뛰고, 그 경우 결재 자동화는 불가능하다.
+  request_title: "E2E-{id}"
+  reason: "E2E 자동화 반출 신청 테스트"
+  # 열람 암호(W). 정책이 "비밀번호 입력 시에만 반출 가능" 이면 반드시 채워야 한다.
+  # 정책은 공유 가변 상태라 언제 비밀번호 필수로 바뀔지 모른다(실측 2026-09-16:
+  # 오전엔 통과하다 09:21에 "비밀번호 입력 시에만 반출 가능" 팝업으로 막힘).
+  # 미리 채워 두면 정책이 바뀌어도 안 깨진다. 입력란이 없으면 이 단계는 건너뛴다.
+  # 테스트 반출물이라 아무 값이나 된다.
+  view_password: "E2E1234!"
+  # 정책 매트릭스가 approve_type 을 바꿔 볼 **대상 반출 정책 이름**.
+  # 반드시 내가 만든 전용 정책(예: Autotest)이어야 한다. 기본/실사용 정책을 넣으면
+  # 매트릭스가 거부한다(공유 가변 상태 오염 방지). 이 정책이 신청자 계정에 배포돼
+  # 있어야 매트릭스가 의미를 갖는다(배포는 통합정책 경유 - 최초 1회 수동 세팅).
+  # ★ 11/30: --submit 이면 이 정책은 **원본으로만** 쓴다 — 반출 테스트 파일마다 계정 전용 사본 'E2E_반출_<아이디>' 를 만들어
+  #   자동화 통합정책 '문서 반출 정책' 칸에 걸고 그 사본을 바꾼 뒤, 파일이 끝나면 칸을 되돌리고 사본을 지운다(tests/e2e/_export_copy.py).
+  policy_name: "Autotest"
+  # 배포 전제조건 확인/자동세팅. 매트릭스가 "신청자(에이전트 계정)가 아래 통합정책의
+  # 지배를 실제로 받는지" 확인한다 — 안 그러면 approve_type 을 바꿔도 안 닿아 결과가
+  # 조용히 틀린다. login·dept 는 계정마다 달라 settings.local.yaml 에. 비면 매트릭스 skip.
+  deploy:
+    login: ""                        # 대상 사용자 로그인(에이전트에 로그인된 계정) — local 에
+    dept: ""                         # 그 사용자의 조직도 부서 노드 id(예 "0*1000...") — local 에
+    name: ""                         # 그 사용자의 표시 이름(디스크락 콘솔 사용자 검색은 이름으로만 됨 — 10/30) — local 에
+    total_policy: "Autotest_matrix"  # 이 사용자가 받아야 할 통합정책 이름(실제 정책명 그대로)
+    # (11/13부터 안 씀) --submit 이면 늘 이 통합정책을 걸고(없으면 지금 정책의 사본으로 만들고) 파일 끝에 원래 정책으로 되돌림
+    auto: false
+  # 문서종류 매트릭스(#4) — 종류마다 다른 정책 필드가 적용된다:
+  #   일반문서 approve_type · 보안등급문서 security_approve_type · 개인정보문서 privacy_approve_type
+  # ★ 문서 파일 이름은 적지 않는다. 테스트가 문서함의 파일을 반출 창에 올려 보안등급·개인정보 열을 **읽어서** 고른다
+  #   (tests/e2e/_grade_docs.py — 9/17·10/12 사용자 지시, 예전 grade_docs 포인터는 10/12 삭제). 서버·문서함이 달라도 그대로 돈다.
+
+  # 등급별 사용자 권한(li_00236) 값 매트릭스 읽기/쓰기 테스트.
+  # 읽기(TC-GRADE-PERM-READ)는 설정 없어도 첫 정책을 읽는다.
+  # ★ 쓰기(TC-GRADE-PERM-WRITE)는 policy_name 이 있어야만 돈다 — 임의 정책을 건드리지
+  #   않기 위해 **전용 테스트 정책**을 지정해야 하며, 없으면 skip. 한 셀만 토글→검증→원복.
+  grade_permission:
+    policy_name: ""        # 쓰기 대상 전용 정책명(예: Autotest_grade). 비면 쓰기 skip
+    test_action: "weblink" # 토글할 작업(등급은 미지정 시 첫 등급). 원복 보장
+
+  # 자가승인 매트릭스: docAction(allow/block)을 이 정책에 세팅하고, 신청자(login)가
+  # 반출 신청 창의 승인권자 목록에 본인으로 뜨는지(allow) / 안 뜨는지(block) 검증한다.
+  # 실측(2026-09-17): allow=8명(본인 포함) / block=7명(본인 제외), 나머지 동일.
+  # 전제: login 계정이 이 자가승인 정책의 지배를 실제로 받아야 함(안 그러면 조용히 틀림).
+  self_approve:
+    policy_name: "Autotest_selfapprove"   # 값을 뒤집을 대상 자가승인 정책(사본→이름변경으로 생성됨)
+    login: ""                              # 신청자(에이전트 로그인 계정) — local 에. 본인 포함/제외 판정
+    dept: ""                               # 그 사용자의 부서 노드 id(자가승인 배포 전제 확인용) — local 에
+    auto: false                            # (11/12부터 안 씀) --submit 이면 늘 테스트용 정책을 걸고 파일 끝에 원래 정책으로 되돌림
+    # cross-surface 테스트가 확인할 표면. docAction 한 번 토글로 아래 표면 승인권자에 본인 유무 확인.
+    # 지원: export(문서반출 v1) / drm(외부DRM v2) / link:<leaf>(링크공유, 키보드 진입).
+    # 링크는 대외용웹링크복사만(12/22 — 우리 팀은 보안웹링크복사·보안링크메일·대외용링크메일을 안 씀, team_scope.py).
+    surfaces:
+      - "export"
+      - "drm"
+      - "link:대외용웹링크복사"
+      # 보안등급·보존기한 변경 신청 창 2단계 승인권자. 관찰로 넣었다가(2026-10-06) docAction 을 따르는 걸
+      # 실측(allow=본인 있음 / block=없음, run 20261006-160021) → 판정 표면으로 올림.
+      - "change:grade"
+      - "change:retention"
+    # 관찰만 하는 표면(판정 안 함 — 자가승인 정책이 걸리는지 모를 때). 결과를 보고 surfaces 로 옮긴다.
+    observe_surfaces: []
+
+  # 링크 효과(pytest -m linkeffect --submit) — 만료 케이스는 지금 + 이 분 뒤로 만료를 넣고 그때까지 기다린다
+  link_effect:
+    expiry_minutes: 3
+
+  # 디스크락 플러스 클립보드 복사 제어(pytest -m clipboardctl --submit) — 계정 전용 통합정책 사본에 켤 클립보드 정책 이름(서버마다 다름)
+  temp_folder:
+    policy: ""   # 켤 임시폴더 보호 정책 이름(11/30, pytest -m tempfolder --submit) — 비우면 칸 선택지에서 기본정책 우선으로 찾음. 서버마다 다름 → local 에
+  clipboard:
+    policy: ""   # 켤 클립보드 정책 이름 — config/settings.local.yaml 에(서버마다 다름. 등록 앱이 있는 정책을 고를 것 — 0개면 차단을 못 본다)
+
+  # 디스크락 플러스 화면 캡처 금지(pytest -m screencapctl --submit) — 자동화 통합정책 칸에 켤 화면 캡처 정책 이름(서버마다 다름)
+  screen_capture:
+    policy: ""   # 정책 이름 — config/settings.local.yaml 에(서버마다 다름)
+
+  # 디스크락 플러스 스크린 워터마크 측정(pytest -m screenwmprobe --submit) — 잠깐 켤 스크린 워터마크 정책 이름(서버마다 다름)
+  screen_watermark:
+    policy: ""   # 정책 이름 — config/settings.local.yaml 에(서버마다 다름)
+
+  # 랜섬웨어 차단 결과 올리기(pytest -m ransomwaretc) — 기존 도구가 남긴 접근 프로브 JSON 경로(results/ 아래). 비면 skip
+  ransomware:
+    blocked_probe: ""   # 감염된(차단된) 프로세스 접근 프로브 결과 JSON
+    clean_bypass: ""    # 감염되지 않은(깨끗한) 프로세스 쓰기 측정(bypass) JSON — 의심만 모드
+
+  # 외부DRM 반출 e2e(pytest -m drm). CLI 인자 없이 config 로만 돌게 하는 값들.
+  # ★ 계정/세션 이름은 환경마다 다르다 — 하드코딩 금지, 팀원은 settings.local.yaml 로 덮어쓴다.
+  drm_export:
+    # 협력사(받는 사람) 이메일 — 마법사 온라인 인증 단계 게이트. ★ 11/24: 정책 '등록된 도메인으로 사용 제한'이 켜져 있으면
+    #   그 도메인 주소만 받는다(200.7 은 mcloudoc.com, 11/24 관찰) — 더미 drmtest@example.com 으로는 11/19 저녁부터 막혔다.
+    #   비면 링크메일 받는 사람·문서링크 OTP 메일 → 테스트용 주소 순으로 쓰고, 그 도메인이 막히면 테스트가 계정 전용 정책 사본에서
+    #   제한을 끈다(11/24 — 건너뛰지 않음). 등록 도메인 주소를 넣어 두면 사본 없이 돈다. 확인: scripts/read_drm_policy.py
+    recipient_email: ""
+    applicant_role: "user_a"                # 신청자 웹 세션 이름(.auth/<이름>.json). 다운로드에 씀
+    # 돌릴 승인 모드. ["self"] 면 자가승인만, ["self","other"] 면 타인승인까지 한 번에.
+    modes: ["self", "other"]
+    # other(타인승인) 설정. other_approver 가 비면 other 모드는 자동 skip(전제 미충족).
+    other_approver: ""                      # 마법사 콤보에서 고를 타인 승인권자(이름/ID) — local 에
+    other_approve_role: "approver"          # 그 승인권자의 웹 세션 이름(.auth/approver.json)
+  # 대용량 서버 작업(test_server_work) — 압축 풀기 단계를 돌릴지(11/04 사용자).
+  #   '서버 압축 해제' 창이 끝난 뒤 [취소]·[닫기]·제목줄로 안 닫히고 작업 관리자로만 끝난다(보고한 이슈, expected_mismatch #37) —
+  #   남은 창이 뒤 테스트를 막아서 고쳐질 때까지 끈다(그 칸은 '확인 안 함 + #37'). 고쳐진 버전이면 true 로.
+  server_work:
+    unzip: false
+  # 보안 해제 서버 conf(보안해제 사용여부)를 바꿔도 되나(test_revoke_policy_timing 278·279) — 서버 전체(다른 팀원에게도) 영향이라 기본 false
+  #   (11/04: 관리자 화면에서 그 conf 칸을 아직 못 찾아 true 여도 바꾸지 않고 N/T)
+  revoke:
+    allow_server_conf_change: false
+  # 디스크락 플러스 프린트 제어(pytest -m printctl --submit) — ★ 11/04 사용자: 서버에 있는 정책 이름을 쓰지 않는다(서버가 바뀌면 깨짐).
+  #   테스트가 계정 전용 정책(E2E_인쇄제어_<아이디>)을 만들어 쓴다. measure_existing: true 면 있는 정책을 하나씩 걸어 보는 측정만(기본 끔)
+  # 디스크락 정책 효과(test_disklock_policy_effect) — 'Central Storage Induction'(중앙화 유도)을 걸어 볼지. 이 PC 의 모든 로컬 쓰기를 막아
+  #   원복용 관리자 웹 브라우저까지 멈출 수 있어 기본 끔(11/05) — 콘솔에서 그 정책 아이템(막는 앱·경로)을 확인한 뒤 true
+  disklock_policy:
+    try_csi: false
+  print_control:
+    measure_existing: false
+
+# 정책 매트릭스가 approve_type 변경 후 에이전트에 전파될 때까지 기다리는 시간(초).
+# 서버에서 정책을 바꿔도 에이전트가 즉시 반영하지 않을 수 있다(트레이 '정책 새로 고침').
+# 첫 실측에서 정책 변경이 신청 결과에 안 나타나면 이 값을 늘리거나 새로 고침을 넣는다.
+policy:
+  settle_seconds: 5
+  # 통합정책 배포(li_00260)에서 부서 펼치기(팀원 lazy 로드) 후 대기(ms).
+  total_settle_ms: 4000
+
+# 자동화 정책 세팅 기준(11/30) — 실행 때 관리자 세션이 처음 열리면 config/policy_baseline/<서버>.json 과 칸마다 비교(읽기만).
+#   기준 만들기·확정: C:\cloudoc-e2e-env\Scripts\python scripts/policy_baseline.py --save → --show 로 확인 → --confirm. 확정 전엔 기록·띠만.
+policy_baseline:
+  check: true   # false 면 비교 안 함
+  path: ""      # 비면 config/policy_baseline/<서버>.json
+
+# 팀원 PC 업데이트(run.bat update · 프로그램 [업데이트] 버튼, scripts/update.py) — 팀 Gitea 에서 받아 온다.
+# 로그인은 처음 한 번 Windows git 로그인 창에 본인이(비밀번호를 여기 두지 않는다).
+update:
+  remote_url: "http://192.168.3.174:3000/presales-team/automation_cloudoc.git"
+  branch: "main"

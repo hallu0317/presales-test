@@ -1,0 +1,12 @@
+# 화면, 캡처, UI 자동화
+PySide6_Essentials==6.12.1
+pillow==13.0.0
+pywinauto==0.6.9
+psutil==7.2.2
+# 보안 정책 테스트 (policy_engine)
+PyYAML>=6.0
+pywin32>=306
+# 테스트 문서 생성 (xlsx, docx, pptx)
+openpyxl==3.1.5
+python-docx==1.2.0
+python-pptx==1.0.2

@@ -1,0 +1,46 @@
+{"number": 1, "time": "2026-12-29 11:25:38.660", "step": "01테스트데이터", "kind": "단계 시작", "action": "테스트데이터", "target": "테스트 폴더와 문서 4개가 준비됨", "status": "기록", "error": "", "screenshot": ""}
+{"number": 2, "time": "2026-12-29 11:25:38.660", "step": "01테스트데이터", "kind": "화면 전환", "action": "시작 화면", "target": "열린 창 6개", "status": "기록", "error": "", "screenshot": ""}
+{"number": 3, "time": "2026-12-29 11:25:38.660", "step": "01테스트데이터", "kind": "단계 종료", "action": "테스트데이터", "target": "생성: 없음 / 이미 있어 건너뜀: 폴더, 테스트문서1.xlsx, 테스트문서2.pptx, 테스트문서3.docx, 테스트문서4.txt", "status": "PASS", "error": "", "screenshot": ""}
+{"number": 4, "time": "2026-12-29 11:25:38.675", "step": "02파일선택", "kind": "단계 시작", "action": "파일선택", "target": "탐색기에서 테스트 파일만 선택됨", "status": "기록", "error": "", "screenshot": ""}
+{"number": 5, "time": "2026-12-29 11:25:40.609", "step": "02파일선택", "kind": "화면 전환", "action": "창 열림", "target": "자동화도구테스트 [explorer.exe]", "status": "기록", "error": "", "screenshot": ""}
+{"number": 6, "time": "2026-12-29 11:25:42.263", "step": "02파일선택", "kind": "화면 전환", "action": "화면 내용 변경", "target": "자동화도구테스트 [explorer.exe] 새 글자: 1개 항목 선택함 4.74KB", "status": "기록", "error": "", "screenshot": ""}
+{"number": 7, "time": "2026-12-29 11:25:42.681", "step": "02파일선택", "kind": "동작", "action": "파일 선택", "target": "Y:\\자동화도구테스트\\테스트문서1.xlsx", "status": "수행", "error": "", "screenshot": ""}
+{"number": 8, "time": "2026-12-29 11:25:42.683", "step": "02파일선택", "kind": "단계 종료", "action": "파일선택", "target": "선택됨: Y:\\자동화도구테스트\\테스트문서1.xlsx", "status": "PASS", "error": "", "screenshot": ""}
+{"number": 9, "time": "2026-12-29 11:25:42.684", "step": "03우클릭메뉴", "kind": "단계 시작", "action": "우클릭메뉴", "target": "우클릭 메뉴에 '반출 신청'이 있음", "status": "기록", "error": "", "screenshot": ""}
+{"number": 10, "time": "2026-12-29 11:25:43.338", "step": "03우클릭메뉴", "kind": "동작", "action": "우클릭", "target": "테스트문서1.xlsx", "status": "수행", "error": "", "screenshot": ""}
+{"number": 11, "time": "2026-12-29 11:25:44.673", "step": "03우클릭메뉴", "kind": "캡처", "action": "테스트문서1.xlsx 파일을 마우스 오른쪽 버튼으로 누르고 [반출 신청] 메뉴를 선택합니다.", "target": "", "status": "기록", "error": "", "screenshot": "캡처/01_우클릭메뉴.png"}
+{"number": 12, "time": "2026-12-29 11:25:44.674", "step": "03우클릭메뉴", "kind": "단계 종료", "action": "우클릭메뉴", "target": "'반출 신청' 메뉴 확인", "status": "PASS", "error": "", "screenshot": ""}
+{"number": 13, "time": "2026-12-29 11:25:44.675", "step": "04반출신청화면", "kind": "단계 시작", "action": "반출신청화면", "target": "신청 창의 반출 목록에 테스트 파일만 있음", "status": "기록", "error": "", "screenshot": ""}
+{"number": 14, "time": "2026-12-29 11:25:44.684", "step": "04반출신청화면", "kind": "화면 전환", "action": "메뉴 열림", "target": "우클릭 메뉴", "status": "기록", "error": "", "screenshot": ""}
+{"number": 15, "time": "2026-12-29 11:25:44.960", "step": "04반출신청화면", "kind": "화면 전환", "action": "메뉴 닫힘", "target": "#32768", "status": "기록", "error": "", "screenshot": ""}
+{"number": 16, "time": "2026-12-29 11:25:45.240", "step": "04반출신청화면", "kind": "화면 전환", "action": "대화상자 열림", "target": "반출 신청 [PlusDrive.exe]", "status": "기록", "error": "", "screenshot": ""}
+{"number": 17, "time": "2026-12-29 11:25:45.824", "step": "04반출신청화면", "kind": "동작", "action": "메뉴 클릭", "target": "반출 신청", "status": "수행", "error": "", "screenshot": ""}
+{"number": 18, "time": "2026-12-29 11:25:46.438", "step": "04반출신청화면", "kind": "화면 전환", "action": "대화상자 열림 + 창 닫힘", "target": "반출 신청 [PlusDrive.exe] / 반출 신청", "status": "기록", "error": "", "screenshot": ""}
+{"number": 19, "time": "2026-12-29 11:25:47.055", "step": "04반출신청화면", "kind": "캡처", "action": "반출 목록에서 신청할 파일을 확인합니다.", "target": "", "status": "기록", "error": "", "screenshot": "캡처/02_반출신청화면.png"}
+{"number": 20, "time": "2026-12-29 11:25:47.056", "step": "04반출신청화면", "kind": "단계 종료", "action": "반출신청화면", "target": "반출 목록 확인: 테스트문서1.xlsx (4.74KB)", "status": "PASS", "error": "", "screenshot": ""}
+{"number": 21, "time": "2026-12-29 11:25:47.056", "step": "05승인권자목록", "kind": "단계 시작", "action": "승인권자목록", "target": "지정한 승인권자가 목록에 있고 선택됨", "status": "기록", "error": "", "screenshot": ""}
+{"number": 22, "time": "2026-12-29 11:25:47.122", "step": "05승인권자목록", "kind": "단계 종료", "action": "승인권자목록", "target": "승인권자 1명 중 test02(test02) - 테스트팀 선택됨", "status": "PASS", "error": "", "screenshot": ""}
+{"number": 23, "time": "2026-12-29 11:25:47.123", "step": "06결재방법", "kind": "단계 시작", "action": "결재방법", "target": "후결재가 선택됨", "status": "기록", "error": "", "screenshot": ""}
+{"number": 24, "time": "2026-12-29 11:25:47.644", "step": "06결재방법", "kind": "동작", "action": "선택", "target": "결재방법 후결재", "status": "수행", "error": "", "screenshot": ""}
+{"number": 25, "time": "2026-12-29 11:25:48.030", "step": "06결재방법", "kind": "캡처", "action": "승인권자와 [후결재] 항목을 선택하고 [신청] 버튼을 누릅니다.", "target": "", "status": "기록", "error": "", "screenshot": "캡처/03_결재방법.png"}
+{"number": 26, "time": "2026-12-29 11:25:48.031", "step": "06결재방법", "kind": "단계 종료", "action": "결재방법", "target": "후결재 선택됨", "status": "PASS", "error": "", "screenshot": ""}
+{"number": 27, "time": "2026-12-29 11:25:48.031", "step": "07신청버튼", "kind": "단계 시작", "action": "신청버튼", "target": "신청 버튼을 누르면 화면이 반응함", "status": "기록", "error": "", "screenshot": ""}
+{"number": 28, "time": "2026-12-29 11:25:48.314", "step": "07신청버튼", "kind": "화면 전환", "action": "대화상자 열림 + 화면 내용 변경", "target": "반출 신청 [PlusDrive.exe] / 반출 신청 [PlusDrive.exe] 새 글자: 반출 신청 진행 중입니다. \r\n\r\n잠시만 기다려 주시기 바랍니다., [ 1 / 1 ]", "status": "기록", "error": "", "screenshot": ""}
+{"number": 29, "time": "2026-12-29 11:25:48.373", "step": "07신청버튼", "kind": "동작", "action": "클릭", "target": "신청(R)", "status": "수행", "error": "", "screenshot": ""}
+{"number": 30, "time": "2026-12-29 11:25:48.373", "step": "07신청버튼", "kind": "단계 종료", "action": "신청버튼", "target": "신청(R) 버튼 누름", "status": "PASS", "error": "", "screenshot": ""}
+{"number": 31, "time": "2026-12-29 11:25:48.374", "step": "08신청결과", "kind": "단계 시작", "action": "신청결과", "target": "오류 팝업 없이 신청 처리가 끝남", "status": "기록", "error": "", "screenshot": ""}
+{"number": 32, "time": "2026-12-29 11:25:48.418", "step": "08신청결과", "kind": "화면 전환", "action": "신청 후 화면 1", "target": "반출 신청", "status": "기록", "error": "", "screenshot": ""}
+{"number": 33, "time": "2026-12-29 11:25:48.981", "step": "08신청결과", "kind": "캡처", "action": "신청 후 표시된 화면입니다. 반출 신청 진행 중입니다.     잠시만 기다려 주시기 바랍니다. [ 1 / 1 ]", "target": "", "status": "기록", "error": "", "screenshot": "캡처/04_신청결과.png"}
+{"number": 34, "time": "2026-12-29 11:25:49.562", "step": "08신청결과", "kind": "화면 전환", "action": "창 닫힘", "target": "반출 신청 / 반출 신청", "status": "기록", "error": "", "screenshot": ""}
+{"number": 35, "time": "2026-12-29 11:25:52.354", "step": "08신청결과", "kind": "단계 종료", "action": "신청결과", "target": "신청 처리가 끝나고 창이 닫힘. 표시된 화면: [반출 신청] 반출 신청 진행 중입니다.     잠시만 기다려 주시기 바랍니다. [ 1 / 1 ]", "status": "PASS", "error": "", "screenshot": ""}
+{"number": 36, "time": "2026-12-29 11:25:52.358", "step": "09반출함폴더", "kind": "단계 시작", "action": "반출함폴더", "target": "반출함에 이번 신청의 새 폴더가 생성됨", "status": "기록", "error": "", "screenshot": ""}
+{"number": 37, "time": "2026-12-29 11:25:56.036", "step": "09반출함폴더", "kind": "화면 전환", "action": "창 열림", "target": "DOC_EXPORT [explorer.exe]", "status": "기록", "error": "", "screenshot": ""}
+{"number": 38, "time": "2026-12-29 11:25:57.194", "step": "09반출함폴더", "kind": "동작", "action": "탐색기에서 표시", "target": "Y:\\DOC_EXPORT\\2026-12-29[11.25.48]", "status": "수행", "error": "", "screenshot": ""}
+{"number": 39, "time": "2026-12-29 11:25:58.357", "step": "09반출함폴더", "kind": "캡처", "action": "신청이 끝나면 반출함에 신청 시각으로 된 폴더가 생깁니다.", "target": "", "status": "기록", "error": "", "screenshot": "캡처/05_반출함폴더.png"}
+{"number": 40, "time": "2026-12-29 11:25:58.388", "step": "09반출함폴더", "kind": "단계 종료", "action": "반출함폴더", "target": "새 폴더 생성됨: Y:\\DOC_EXPORT\\2026-12-29[11.25.48] (신청 시각 11:25:48)", "status": "PASS", "error": "", "screenshot": ""}
+{"number": 41, "time": "2026-12-29 11:25:58.401", "step": "10반출함파일", "kind": "단계 시작", "action": "반출함파일", "target": "새 폴더 안에 신청한 파일이 있음", "status": "기록", "error": "", "screenshot": ""}
+{"number": 42, "time": "2026-12-29 11:26:00.836", "step": "10반출함파일", "kind": "화면 전환", "action": "창 열림", "target": "2026-12-29[11.25.48] [explorer.exe]", "status": "기록", "error": "", "screenshot": ""}
+{"number": 43, "time": "2026-12-29 11:26:02.392", "step": "10반출함파일", "kind": "동작", "action": "탐색기에서 표시", "target": "Y:\\DOC_EXPORT\\2026-12-29[11.25.48]\\테스트문서1.xlsx", "status": "수행", "error": "", "screenshot": ""}
+{"number": 44, "time": "2026-12-29 11:26:03.505", "step": "10반출함파일", "kind": "캡처", "action": "폴더를 열어 반출된 파일을 확인합니다.", "target": "", "status": "기록", "error": "", "screenshot": "캡처/06_반출함파일.png"}
+{"number": 45, "time": "2026-12-29 11:26:03.507", "step": "10반출함파일", "kind": "단계 종료", "action": "반출함파일", "target": "반출 파일 확인: Y:\\DOC_EXPORT\\2026-12-29[11.25.48]\\테스트문서1.xlsx (4,856바이트)", "status": "PASS", "error": "", "screenshot": ""}
+{"number": 46, "time": "2026-12-29 11:26:03.508", "step": "10반출함파일", "kind": "화면 전환", "action": "화면 내용 변경", "target": "2026-12-29[11.25.48] [explorer.exe] 새 글자: 뒤로(Alt+왼쪽 화살표), 앞으로(Alt+오른쪽 화살표), \"DOC_EXPORT\"(으)로 이동(Alt+위쪽 화살표), 주소: Y:\\DOC_EXPORT\\2026-12-29[11.25.48], 모든 위치, ‎DOC_EXPORT", "status": "기록", "error": "", "screenshot": ""}

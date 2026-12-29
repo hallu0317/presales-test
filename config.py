@@ -1,0 +1,65 @@
+"""테스트 환경 설정.
+
+이 파일의 값만 바꾸면 됩니다. 따옴표("") 안의 내용만 수정하고 저장하세요.
+수정한 뒤에는 프로그램을 다시 시작해야 반영됩니다.
+비밀번호는 절대 이 파일에 적지 마세요.
+"""
+from pathlib import Path
+
+BASE_DIR = Path(__file__).resolve().parent
+
+# --- 1. 테스트 환경 정보 (직접 입력) ---
+CUSTOMER_NAME = "test"          # 예: "OO고객사 POC"
+
+# ClouDoc 서버 주소. 예: "https://cloudoc.example.com"
+# 주의: 기록용 값입니다. 여기를 바꿔도 접속 서버는 바뀌지 않습니다.
+#       실제 접속 서버는 ClouDoc 클라이언트에서 변경하고 다시 로그인하세요.
+SERVER_URL = "192.168.3.254"
+
+REQUESTER_ID = "test01"     # 신청자 테스트 계정 ID (ClouDoc에 로그인한 계정)
+APPROVER_ID = "test02"      # 승인권자 테스트 계정 ID
+
+# --- 2. 테스트 파일과 폴더 ---
+# ClouDoc 기능은 Y:(부서문서함) 또는 Z:(개인문서함)에서만 동작합니다.
+# 경로 앞의 r은 지우지 마세요. 고객사 운영 데이터가 아닌 테스트 전용 파일만 지정하세요.
+# 폴더와 테스트문서1~4는 없으면 자동으로 만들어지고, 이미 있으면 그대로 사용합니다.
+TEST_FOLDER = r"Y:\자동화도구테스트"
+TEST_FILE = r"Y:\자동화도구테스트\테스트문서1.xlsx"
+
+# --- 3. 반출 신청 설정 ---
+APPROVAL_METHOD = "후결재"          # "선결재" 또는 "후결재" (신청 창에 표시된 이름)
+EXPORT_BOX = r"Y:\DOC_EXPORT"       # 반출이 끝나면 새 폴더가 생기는 반출함 (개인문서함 Z:에 생김)
+
+# --- 4. 문서링크 설정 ---
+LINK_RECIPIENT = "내부직원"         # 받는 사람 (문서링크 창에 표시된 이름)
+# 테스트 링크에만 쓰는 암호입니다. 실제로 쓰는 비밀번호를 적지 마세요.
+LINK_PASSWORD = "1234"
+DOWNLOAD_FOLDER = r"Y:\자동화도구테스트\문서링크"   # 링크로 내려받은 파일을 저장할 폴더
+
+# --- 5. 대외용 웹링크 설정 ---
+# 승인권자와 결재방법은 위의 APPROVER_ID, APPROVAL_METHOD를 함께 사용합니다.
+WEBLINK_RECIPIENT = "계열사직원"    # 받는 사람 (대외용 웹링크 창에 표시된 이름)
+# 테스트 링크에만 쓰는 암호입니다. 실제로 쓰는 비밀번호를 적지 마세요.
+WEBLINK_PASSWORD = "1234"
+WEBLINK_FOLDER = r"Y:\자동화도구테스트\대외용웹링크"   # 링크로 내려받은 파일을 저장할 폴더
+
+# --- 6. 폴더 공유 설정 ---
+SHARE_FOLDER = r"Y:\자동화도구테스트\공유폴더"     # 공유할 폴더. 없으면 만들고 테스트문서 4개를 복사합니다.
+SHARE_NAME = "공유폴더테스트"       # 공유 이름
+SHARE_DEPARTMENTS = ["DEMO", "테스트팀"]    # 사용자 선택 창에서 차례로 펼칠 부서
+SHARE_TARGET = "test01"             # 공유할 사용자의 계정 ID
+SHARE_BOX = r"X:\부서문서함"        # 공유한 폴더가 나타나는 공유문서함의 위치
+
+# --- 7. 보안 정책 테스트 설정 ---
+# 프리세일즈 도구가 만든 plan.json의 위치. 서버, 신청자, 시험 폴더, 적용한 정책이 들어 있습니다.
+PLAN_FILE = BASE_DIR / "plan.json"
+
+# --- 8. 아래는 보통 바꾸지 않습니다 ---
+EVIDENCE_DIR = BASE_DIR / "evidence"    # 캡처와 실행 로그
+OUTPUT_DIR = BASE_DIR / "output"        # 보고서 (5단계에서 사용)
+
+# False: 주 모니터만 캡처. True: 모든 모니터 캡처 (메신저 등 개인 화면 노출 주의)
+CAPTURE_ALL_SCREENS = False
+
+# ClouDoc 클라이언트의 프로세스 이름
+CLOUDOC_PROCESS = "PlusDrive.exe"

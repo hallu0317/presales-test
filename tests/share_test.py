@@ -1,0 +1,368 @@
+"""폴더 공유 테스트: 폴더를 다른 사용자와 공유하고, 공유문서함에서 파일이 보이는지 확인한다.
+
+주의: 실제 공유가 서버에 설정된다. 테스트 폴더와 테스트 계정으로만 실행한다.
+컨트롤 번호와 창 제목은 VM의 UI 진단 결과(2026-12-29 11:46)에서 확인했다.
+"""
+import re
+import shutil
+import time
+from pathlib import Path
+
+import config
+from automation import explorer, guide_shot, test_data, uia
+from automation.screenshot import wait_settled
+from automation.window_control import (DIALOG_CLASS, find_button, find_control, find_dialogs,
+                                       is_open, list_rows, wait_until, window_texts)
+from tests.base import PASS, WARNING, Step, StepFailed
+from tests.common import FileMenuTest
+
+TEST_NAME = "폴더 공유"
+MENU_PARENT, MENU_ITEM = "공유", "공유 설정"
+PICKER_TITLE = "부서(그룹) 및 사용자 선택"
+WINDOW_PROCESS = "explorer.exe"     # 공유 창은 탐색기 안에서 열린다.
+
+# config.py에 아래 이름이 없으면 오른쪽의 기본값을 쓴다. (이전 config.py도 그대로 사용할 수 있다)
+FOLDER = getattr(config, "SHARE_FOLDER", r"Y:\자동화도구테스트\공유폴더")
+SHARE_NAME = getattr(config, "SHARE_NAME", "공유폴더테스트")
+DEPARTMENTS = getattr(config, "SHARE_DEPARTMENTS", ["DEMO", "테스트팀"])
+TARGET = getattr(config, "SHARE_TARGET", "test01")
+SHARE_BOX = getattr(config, "SHARE_BOX", r"X:\부서문서함")
+
+# '<폴더> 속성' 창의 컨트롤 번호
+ID_SHARE, ID_NAME, ID_TARGETS, ID_ADD, ID_FULL = 9005, 9006, 9007, 9019, 9165
+# '부서(그룹) 및 사용자 선택' 창의 컨트롤 번호
+ID_TREE, ID_PICK_ADD, ID_PICKED = 9106, 9019, 9007
+ID_OK, ID_CANCEL = 1, 2
+
+SHARE_TIMEOUT = 90      # 공유 처리와 공유문서함 반영을 기다리는 최대 시간(초)
+ICON_TIMEOUT = 60       # 폴더 아이콘이 바뀌기를 기다리는 최대 시간(초)
+REFRESH_INTERVAL = 5    # 아이콘이 그대로이면 이 간격(초)으로 탐색기에서 F5를 누른다.
+SETTLE = 2              # 창이 닫힌 뒤 늦게 뜨는 오류 창이 있는지 지켜보는 시간(초)
+IGNORED_FILES = {"desktop.ini", "thumbs.db"}    # Windows가 만드는 숨김 파일
+
+# Windows 표준 메시지 번호
+BM_GETCHECK, BM_CLICK = 0x00F0, 0x00F5
+
+
+def is_checked(handle) -> bool:
+    import win32gui
+    return bool(handle) and win32gui.SendMessage(handle, BM_GETCHECK, 0, 0) == 1
+
+
+class ShareTest(FileMenuTest):
+    item_kind = "폴더"
+
+    def __init__(self, stop_event, get_run):
+        super().__init__(stop_event, get_run)
+        self.file = Path(FOLDER)            # 우클릭할 대상
+        self.shared = Path(SHARE_BOX) / SHARE_NAME
+        self.dialog = 0                     # '<폴더> 속성' 창
+        self.picker = 0                     # 사용자 선택 창
+        self.before = set()                 # 공유 설정 창을 열기 전에 있던 창
+        self.old_icon = None                # 공유하기 전의 폴더 아이콘
+        # test01이 test010과 섞이지 않도록 앞뒤에 글자가 없는 경우만 인정한다.
+        self.target_pattern = re.compile(rf"(?<!\w){re.escape(TARGET.strip())}(?!\w)", re.I)
+
+    def steps(self) -> list[Step]:
+        return [
+            Step("테스트데이터", "테스트 폴더와 문서 4개가 준비됨", test_data.prepare),
+            Step("공유폴더준비", "공유할 폴더에 테스트 문서 4개만 있음", self.prepare_folder),
+            Step("폴더선택", "탐색기에서 공유할 폴더만 선택됨", self.select_file),
+            Step("공유메뉴", f"'{MENU_PARENT}' 아래에 '{MENU_ITEM}'이 있음", self.open_menu),
+            Step("공유설정화면", "공유하지 않은 상태의 공유 설정 창이 열림", self.open_dialog),
+            Step("공유이름", f"공유가 켜지고 공유 이름이 '{SHARE_NAME}'으로 입력됨", self.set_name),
+            Step("공유대상선택", f"{' > '.join(DEPARTMENTS)}에서 {TARGET}이 추가됨", self.pick_target),
+            Step("공유대상확인", f"공유 대상 목록에 {TARGET}만 있음", self.confirm_target),
+            Step("사용권한", "모든 권한이 허용으로 체크됨", self.set_permission),
+            Step("공유적용", "확인 창에서 [예]를 누르면 오류 없이 창이 닫힘", self.apply),
+            Step("아이콘확인", "공유한 폴더의 아이콘이 바뀜", self.check_icon),
+            Step("공유문서함", f"{SHARE_BOX}에 '{SHARE_NAME}' 폴더가 보임", self.open_share_box),
+            Step("공유파일확인", "공유된 폴더 안에 테스트 문서 4개가 모두 있음", self.check_files),
+        ]
+
+    # --- 공통 도우미 ---
+    def press(self, handle: int, name: str) -> None:
+        """버튼이나 체크박스를 누른다. PostMessage라서 새 창이 떠도 멈추지 않는다."""
+        import win32gui
+        if not handle or not self.wait(lambda: win32gui.IsWindowEnabled(handle), 5):
+            raise StepFailed("버튼 비활성", f"[{name}]을(를) 누를 수 없음. 화면: {self.screen_text()}")
+        with self.recorder.action("클릭", name):
+            win32gui.PostMessage(handle, BM_CLICK, 0, 0)
+
+    def screen_text(self) -> str:
+        return " / ".join(window_texts(h) for h in (self.picker, self.dialog) if h and is_open(h))[:500] or "없음"
+
+    def dialogs(self) -> list[dict]:
+        """공유 설정 창을 연 뒤에 새로 뜬 대화상자."""
+        return [w for w in self.new_windows(self.before) if w["class"] == DIALOG_CLASS
+                and w["handle"] not in (self.dialog, self.picker)]
+
+    # --- 2. 공유할 폴더와 파일 ---
+    def prepare_folder(self):
+        empty = [name for name, value in (("SHARE_FOLDER", FOLDER), ("SHARE_NAME", SHARE_NAME), ("SHARE_TARGET", TARGET),
+                                          ("SHARE_BOX", SHARE_BOX), ("SHARE_DEPARTMENTS", DEPARTMENTS)) if not value]
+        if empty:
+            raise StepFailed("설정 누락", f"config.py의 값이 비어 있음: {', '.join(empty)}")
+        if not explorer.on_cloudoc_drive(self.file):
+            raise StepFailed("테스트 경로 오류", f"SHARE_FOLDER는 Y: 또는 Z: 경로여야 함: {FOLDER}")
+        if not Path(self.shared.anchor).exists():
+            raise StepFailed("드라이브 없음", f"공유문서함 {self.shared.drive} 드라이브가 보이지 않음")
+        created = []
+        try:
+            self.file.mkdir(parents=True, exist_ok=True)
+            # 테스트 문서가 아닌 파일까지 다른 사람에게 공유하지 않도록 먼저 확인한다.
+            others = [p.name for p in self.file.iterdir()
+                      if p.name not in test_data.FILE_NAMES and p.name.lower() not in IGNORED_FILES]
+            if others:
+                raise StepFailed("다른 파일 있음", f"공유할 폴더에 테스트 문서가 아닌 항목이 있어 멈춤: {', '.join(others[:10])}")
+            for name in test_data.FILE_NAMES:
+                if not (self.file / name).exists():     # 이미 있는 파일은 덮어쓰지 않는다.
+                    shutil.copyfile(Path(config.TEST_FOLDER) / name, self.file / name)
+                    created.append(name)
+        except OSError as error:
+            raise StepFailed("테스트 데이터 생성 실패", f"{self.file}에 준비하지 못함: {error}") from error
+        return PASS, f"{self.file}: 복사 {', '.join(created) or '없음'} (나머지는 이미 있음)"
+
+    # --- 3~4. 폴더 선택과 메뉴 ---
+    def select_file(self):
+        if find_dialogs(f"{self.file.name} 속성", WINDOW_PROCESS) or find_dialogs(PICKER_TITLE, WINDOW_PROCESS):
+            raise StepFailed("창 중복", f"'{self.file.name} 속성' 또는 사용자 선택 창이 이미 열려 있음. 닫고 다시 실행하세요")
+        self.select_item()
+        guide_shot.bring_to_front(self.explorer_window)
+        wait_settled()
+        self.old_icon = guide_shot.row_icon(self.explorer_window, self.file)    # 11단계에서 비교한다.
+        return PASS, f"선택됨: {self.file}"
+
+    def open_menu(self):
+        return PASS, self.open_submenu(MENU_PARENT, MENU_ITEM)
+
+    # --- 5. 공유 설정 창 ---
+    def open_dialog(self):
+        self.before = self.window_keys()
+        self.click_menu(MENU_ITEM)
+        title = f"{self.file.name} 속성"
+
+        def share_window():
+            # Windows의 일반 속성 창도 제목이 같으므로 공유 체크박스가 있는지까지 본다.
+            found = [h for h in find_dialogs(title, WINDOW_PROCESS) if find_control(h, ID_SHARE)]
+            return found[0] if len(found) == 1 else None
+
+        self.dialog = self.wait(share_window) or 0
+        if not self.dialog:
+            texts = " / ".join(f"[{w['title']}] {window_texts(w['handle'])}" for w in self.new_windows(self.before))
+            raise StepFailed("공유 설정 화면 미표시", f"'{title}' 창이 열리지 않음. 새로 뜬 창: {texts or '없음'}")
+        wait_settled()
+        share = find_control(self.dialog, ID_SHARE)
+        if is_checked(share):
+            self.shoot_window("이미 공유된 폴더의 공유 설정 화면입니다.", self.dialog, share)
+            self.press(find_control(self.dialog, ID_CANCEL), "취소")
+            raise StepFailed("이미 공유된 폴더", "바꾸지 않고 멈춤. 폴더 우클릭 → [공유] → [공유 폴더 목록]에서 "
+                             "공유를 해제한 뒤 다시 실행하세요")
+        # 같은 이름의 공유가 이미 있으면 이번 공유의 결과인지 구분할 수 없다.
+        if not self.wait(lambda: not self.shared.exists(), 5):
+            self.press(find_control(self.dialog, ID_CANCEL), "취소")
+            raise StepFailed("공유 이름 중복", f"{self.shared}가 이미 있음. 그 공유를 해제하거나 SHARE_NAME을 바꾸세요")
+        return PASS, f"'{title}' 창 확인. 아직 공유하지 않은 폴더임"
+
+    # --- 6. 공유 켜기와 이름 ---
+    def share_name(self) -> str:
+        edit = uia.by_id(self.dialog, str(ID_NAME))
+        return edit.iface_value.CurrentValue if edit else ""
+
+    def set_name(self):
+        import win32gui
+        share, edit = find_control(self.dialog, ID_SHARE), find_control(self.dialog, ID_NAME)
+        self.press(share, "이 폴더를 다른 사람과 공유")
+        if not self.wait(lambda: is_checked(share) and win32gui.IsWindowEnabled(edit), 5):
+            raise StepFailed("공유 선택 실패", f"공유를 켜지 못함. 화면: {self.screen_text()}")
+        with self.recorder.action("입력", f"공유 이름: {SHARE_NAME}"):
+            uia.set_value(uia.by_id(self.dialog, str(ID_NAME)), SHARE_NAME)
+        if self.share_name() != SHARE_NAME:
+            raise StepFailed("공유 이름 입력 실패", f"입력란의 값이 다름: {self.share_name()}")
+        add = find_control(self.dialog, ID_ADD)
+        self.shoot_window(f"[이 폴더를 다른 사람과 공유]를 체크하고 공유 이름에 '{SHARE_NAME}'를 입력한 뒤 [추가] 버튼을 누릅니다.",
+                          self.dialog, share, edit, add)
+        return PASS, f"공유 켜짐, 공유 이름: {SHARE_NAME}"
+
+    # --- 7. 공유 대상 선택 ---
+    @staticmethod
+    def tree_items(parent) -> list:
+        try:
+            return [c for c in parent.children() if c.element_info.control_type == "TreeItem"]
+        except Exception:   # 목록을 불러오는 중
+            return []
+
+    def find_user(self):
+        """부서를 차례로 펼치고 사용자 항목을 찾는다. (부서 옆의 + 를 누르는 것과 같다)"""
+        level = self.wait(lambda: self.tree_items(uia.window(find_control(self.picker, ID_TREE)))) or []
+        for name in DEPARTMENTS:
+            node = uia.only([i for i in level if uia.normalize(uia.name_of(i)).lower() == uia.normalize(name).lower()])
+            if not node:
+                raise StepFailed("공유 대상 없음", f"'{name}' 부서를 찾지 못함. 목록: {', '.join(map(uia.name_of, level)) or '없음'}")
+            with self.recorder.action("펼치기", name):
+                node.expand()
+            level = self.wait(lambda: self.tree_items(node)) or []
+        users = [i for i in level if self.target_pattern.search(uia.name_of(i))]
+        if len(users) != 1:
+            raise StepFailed("공유 대상 없음", f"{TARGET}와 일치하는 사용자가 {len(users)}명. 목록: {', '.join(map(uia.name_of, level)) or '없음'}")
+        return users[0]
+
+    def pick_target(self):
+        self.press(find_control(self.dialog, ID_ADD), "추가")
+
+        def picker():
+            found = [h for h in find_dialogs(PICKER_TITLE, WINDOW_PROCESS) if find_control(h, ID_TREE)]
+            return found[0] if len(found) == 1 else None
+
+        self.picker = self.wait(picker) or 0
+        if not self.picker:
+            raise StepFailed("사용자 선택 화면 미표시", f"'{PICKER_TITLE}' 창이 열리지 않음. 화면: {self.screen_text()}")
+        user = self.find_user()
+        name = uia.name_of(user)
+        with self.recorder.action("선택", name):
+            user.select()
+        if not self.wait(user.is_selected, 5):
+            raise StepFailed("공유 대상 선택 실패", f"{name}을 선택하지 못함")
+        wait_settled()
+        add = find_control(self.picker, ID_PICK_ADD)
+        self.shoot_window(f"전체 목록에서 {', '.join(f'[{d}]' for d in DEPARTMENTS)} 앞의 [+]를 차례로 눌러 펼치고, "
+                          f"{name}을 선택한 뒤 [추가] 버튼을 누릅니다.", self.picker, user, add)
+        self.press(add, "추가 >>")
+        rows = self.wait(lambda: list_rows(find_control(self.picker, ID_PICKED)), 10) or []
+        if not self.only_target(rows):
+            raise StepFailed("공유 대상 다름", f"선택된 목록이 {TARGET} 한 명이 아님: {rows}")
+        return PASS, f"선택된 목록: {' '.join(rows[0]).strip()}"
+
+    def only_target(self, rows) -> bool:
+        return len(rows) == 1 and bool(rows[0]) and bool(self.target_pattern.search(rows[0][0]))
+
+    # --- 8. 공유 대상 확인 ---
+    def confirm_target(self):
+        ok = find_control(self.picker, ID_OK)
+        self.shoot_window("현재 선택된 목록에서 공유할 사용자를 확인하고 [확인] 버튼을 누릅니다.",
+                          self.picker, *uia.elements(find_control(self.picker, ID_PICKED), "ListItem"), ok)
+        self.press(ok, "확인")
+        if not self.wait(lambda: not is_open(self.picker)):
+            raise StepFailed("화면 전환 실패", f"사용자 선택 창이 닫히지 않음. 화면: {self.screen_text()}")
+        rows = self.wait(self.targets, 10) or []
+        if not self.only_target(rows):
+            raise StepFailed("공유 대상 다름", f"공유 대상 목록이 {TARGET} 한 명이 아님: {rows}")
+        return PASS, f"공유 대상: {' '.join(rows[0]).strip()}"
+
+    def targets(self):
+        handle = find_control(self.dialog, ID_TARGETS)
+        return list_rows(handle) if handle else []
+
+    # --- 9. 사용 권한 ---
+    def set_permission(self):
+        # 권한은 목록에서 선택된 사용자에게 적용되므로 선택 상태부터 확인한다.
+        row = uia.only(uia.elements(find_control(self.dialog, ID_TARGETS), "ListItem"))
+        if not row:
+            raise StepFailed("공유 대상 다름", "공유 대상 목록을 읽지 못함")
+        if not uia.is_selected(row):
+            with self.recorder.action("선택", uia.name_of(row)):
+                uia.select(row)
+        full = find_control(self.dialog, ID_FULL)
+        if not is_checked(full):
+            self.press(full, "모든 권한 - 허용")
+        if not self.wait(lambda: is_checked(full), 5):
+            raise StepFailed("권한 선택 실패", "모든 권한의 허용이 체크되지 않음")
+        wait_settled()
+        self.shoot_window("사용 권한에서 [모든 권한]의 허용을 체크하고 [확인] 버튼을 누릅니다.",
+                          self.dialog, row, full, find_control(self.dialog, ID_OK))
+        return PASS, "모든 권한 허용됨"
+
+    # --- 10. 적용 ---
+    def apply(self):
+        # 저장 직전에 이름, 대상, 권한이 그대로인지 다시 확인한다.
+        if (self.share_name() != SHARE_NAME or not self.only_target(self.targets())
+                or not is_checked(find_control(self.dialog, ID_FULL))):
+            raise StepFailed("설정 변경됨", f"저장하지 않음. 이름: {self.share_name()}, 대상: {self.targets()}")
+        self.press(find_control(self.dialog, ID_OK), "확인")
+        if not self.wait(lambda: self.dialogs() or not is_open(self.dialog), SHARE_TIMEOUT):
+            raise StepFailed("공유 적용 실패", "[확인]을 눌렀지만 화면 변화가 없음")
+        answered, message = set(), ""
+        popups = self.dialogs()
+        if popups:
+            popup = popups[0]["handle"]
+            message = self.wait(lambda: window_texts(popup), 5) or ""
+            yes = find_button(popup, "예")
+            if len(popups) != 1 or not yes or "공유하시겠습니까" not in message:
+                raise StepFailed("공유 적용 실패", f"예상과 다른 창이 표시됨: {message or popups[0]['title']}")
+            wait_settled()
+            self.shoot_window("안내 내용을 확인하고 [예] 버튼을 누릅니다.", popup, yes)
+            self.press(yes, "예")
+            answered.add(popup)
+
+        def finished():
+            others = [w for w in self.dialogs() if w["handle"] not in answered]
+            return others or not is_open(self.dialog)
+
+        done = self.wait(finished, SHARE_TIMEOUT)
+        # 창이 닫힌 뒤 늦게 뜨는 오류 창까지 확인한다.
+        others = done if isinstance(done, list) else wait_until(
+            lambda: [w for w in self.dialogs() if w["handle"] not in answered], SETTLE, self.stop_event)
+        if others:
+            raise StepFailed("공유 적용 실패", "공유 후 창이 표시됨: "
+                             + " / ".join(f"[{w['title']}] {window_texts(w['handle'])}" for w in others))
+        if not done:
+            raise StepFailed("공유 적용 실패", f"공유 설정 창이 닫히지 않음. 화면: {self.screen_text()}")
+        return PASS, "공유 설정 창이 닫힘" + (f" (안내: {message})" if message else "")
+
+    # --- 11. 아이콘 ---
+    def check_icon(self):
+        refreshed, next_refresh = 0, time.monotonic() + REFRESH_INTERVAL
+
+        def changed():
+            nonlocal refreshed, next_refresh
+            try:
+                guide_shot.bring_to_front(self.explorer_window)
+            except RuntimeError:    # 다른 창에 가려져 있으면 다음 차례에 다시 확인한다.
+                return False
+            icon = guide_shot.row_icon(self.explorer_window, self.file)
+            if guide_shot.icon_changed(self.old_icon, icon):
+                return True
+            # 공유가 끝나도 탐색기가 아이콘을 다시 그리지 않는 경우가 있어 새로 고친다.
+            if time.monotonic() >= next_refresh and explorer.refresh(self.explorer_window):
+                self.recorder.record("동작", "새로 고침", "탐색기에서 F5", "수행")
+                refreshed, next_refresh = refreshed + 1, time.monotonic() + REFRESH_INTERVAL
+            return False
+
+        found = wait_until(changed, ICON_TIMEOUT, self.stop_event, 1)
+        wait_settled()
+        self.recorder.guide(f"공유가 끝나면 {self.file.name} 폴더의 아이콘에 공유 표시가 추가됩니다. "
+                            "(보이지 않으면 F5 키를 눌러 새로 고칩니다)",
+                            lambda: guide_shot.explorer_view(self.explorer_window, self.file), self.explorer_window)
+        if not found:   # 공유 여부는 다음 단계에서 확인하므로 멈추지 않는다.
+            return WARNING, f"{ICON_TIMEOUT}초 안에 아이콘이 바뀐 것을 확인하지 못함 (F5 {refreshed}번). 캡처를 확인하세요", "아이콘 변화 없음"
+        return PASS, "폴더 아이콘이 공유 전과 달라짐" + (f" (F5 {refreshed}번)" if refreshed else "")
+
+    # --- 12~13. 공유문서함 ---
+    def open_share_box(self):
+        if not wait_until(self.shared.is_dir, SHARE_TIMEOUT, self.stop_event, 1):
+            names = [p.name for p in Path(SHARE_BOX).iterdir()] if Path(SHARE_BOX).is_dir() else []
+            raise StepFailed("공유 폴더 없음", f"{SHARE_TIMEOUT}초 안에 {self.shared}가 보이지 않음. 폴더 목록: {', '.join(names) or '없음'}")
+        if not self.show_in_explorer(self.shared, f"공유문서함({self.shared.drive})으로 이동하면 공유한 폴더가 보입니다."):
+            return WARNING, f"공유된 폴더는 있지만 탐색기에서 선택하지 못함: {self.shared}"
+        return PASS, f"공유된 폴더 확인: {self.shared}"
+
+    def check_files(self):
+        def missing() -> list[str]:
+            """공유한 폴더의 원본과 크기가 같은 파일이 아직 없는 문서 이름."""
+            result = []
+            for name in test_data.FILE_NAMES:
+                file = self.shared / name
+                if not file.is_file() or file.stat().st_size != (self.file / name).stat().st_size:
+                    result.append(name)
+            return result
+
+        if not wait_until(lambda: not missing(), SHARE_TIMEOUT, self.stop_event, 1):
+            raise StepFailed("공유 파일 없음", f"공유된 폴더에 없거나 크기가 다른 파일: {', '.join(missing())}")
+        files = [self.shared / name for name in test_data.FILE_NAMES]
+        if not self.show_in_explorer(files[0], "공유된 폴더를 열어 파일 목록을 확인합니다.", files):
+            return WARNING, f"파일은 모두 있지만 탐색기에서 표시하지 못함: {self.shared}"
+        return PASS, f"공유된 파일 {len(files)}개 확인 (원본과 크기 같음): {', '.join(test_data.FILE_NAMES)}"
+
+
+def build_steps(stop_event, get_run) -> list[Step]:
+    return ShareTest(stop_event, get_run).steps()

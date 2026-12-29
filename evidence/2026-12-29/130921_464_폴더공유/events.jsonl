@@ -1,0 +1,71 @@
+{"number": 1, "time": "2026-12-29 13:09:21.471", "step": "01테스트데이터", "kind": "단계 시작", "action": "테스트데이터", "target": "테스트 폴더와 문서 4개가 준비됨", "status": "기록", "error": "", "screenshot": ""}
+{"number": 2, "time": "2026-12-29 13:09:21.474", "step": "01테스트데이터", "kind": "화면 전환", "action": "시작 화면", "target": "열린 창 9개", "status": "기록", "error": "", "screenshot": ""}
+{"number": 3, "time": "2026-12-29 13:09:21.491", "step": "01테스트데이터", "kind": "단계 종료", "action": "테스트데이터", "target": "생성: 없음 / 이미 있어 건너뜀: 폴더, 테스트문서1.xlsx, 테스트문서2.pptx, 테스트문서3.docx, 테스트문서4.txt", "status": "PASS", "error": "", "screenshot": ""}
+{"number": 4, "time": "2026-12-29 13:09:21.491", "step": "02공유폴더준비", "kind": "단계 시작", "action": "공유폴더준비", "target": "공유할 폴더에 테스트 문서 4개만 있음", "status": "기록", "error": "", "screenshot": ""}
+{"number": 5, "time": "2026-12-29 13:09:21.654", "step": "02공유폴더준비", "kind": "단계 종료", "action": "공유폴더준비", "target": "Y:\\자동화도구테스트\\공유폴더: 복사 테스트문서1.xlsx, 테스트문서2.pptx, 테스트문서3.docx, 테스트문서4.txt (나머지는 이미 있음)", "status": "PASS", "error": "", "screenshot": ""}
+{"number": 6, "time": "2026-12-29 13:09:21.657", "step": "03폴더선택", "kind": "단계 시작", "action": "폴더선택", "target": "탐색기에서 공유할 폴더만 선택됨", "status": "기록", "error": "", "screenshot": ""}
+{"number": 7, "time": "2026-12-29 13:09:23.704", "step": "03폴더선택", "kind": "화면 전환", "action": "창 열림", "target": "자동화도구테스트 [explorer.exe]", "status": "기록", "error": "", "screenshot": ""}
+{"number": 8, "time": "2026-12-29 13:09:24.727", "step": "03폴더선택", "kind": "동작", "action": "폴더 선택", "target": "Y:\\자동화도구테스트\\공유폴더", "status": "수행", "error": "", "screenshot": ""}
+{"number": 9, "time": "2026-12-29 13:09:25.507", "step": "03폴더선택", "kind": "화면 전환", "action": "화면 내용 변경", "target": "자동화도구테스트 [explorer.exe] 새 글자: 1개 항목 선택함", "status": "기록", "error": "", "screenshot": ""}
+{"number": 10, "time": "2026-12-29 13:09:25.798", "step": "03폴더선택", "kind": "단계 종료", "action": "폴더선택", "target": "선택됨: Y:\\자동화도구테스트\\공유폴더", "status": "PASS", "error": "", "screenshot": ""}
+{"number": 11, "time": "2026-12-29 13:09:25.802", "step": "04공유메뉴", "kind": "단계 시작", "action": "공유메뉴", "target": "'공유' 아래에 '공유 설정'이 있음", "status": "기록", "error": "", "screenshot": ""}
+{"number": 12, "time": "2026-12-29 13:09:26.671", "step": "04공유메뉴", "kind": "화면 전환", "action": "메뉴 열림", "target": "우클릭 메뉴", "status": "기록", "error": "", "screenshot": ""}
+{"number": 13, "time": "2026-12-29 13:09:27.051", "step": "04공유메뉴", "kind": "동작", "action": "우클릭", "target": "공유폴더", "status": "수행", "error": "", "screenshot": ""}
+{"number": 14, "time": "2026-12-29 13:09:27.732", "step": "04공유메뉴", "kind": "화면 전환", "action": "메뉴 열림 + 화면 내용 변경", "target": "우클릭 메뉴 / 자동화도구테스트 [explorer.exe] 새 글자: 공유(S), 공유 설정(H)..., 공유 폴더 목록(L)...", "status": "기록", "error": "", "screenshot": ""}
+{"number": 15, "time": "2026-12-29 13:09:28.147", "step": "04공유메뉴", "kind": "동작", "action": "메뉴 클릭", "target": "공유", "status": "수행", "error": "", "screenshot": ""}
+{"number": 16, "time": "2026-12-29 13:09:29.823", "step": "04공유메뉴", "kind": "캡처", "action": "공유폴더 폴더를 마우스 오른쪽 버튼으로 누르고 [공유] → [공유 설정] 메뉴를 선택합니다.", "target": "", "status": "기록", "error": "", "screenshot": "캡처/01_공유메뉴.png"}
+{"number": 17, "time": "2026-12-29 13:09:29.826", "step": "04공유메뉴", "kind": "단계 종료", "action": "공유메뉴", "target": "'공유' → '공유 설정' 메뉴 확인", "status": "PASS", "error": "", "screenshot": ""}
+{"number": 18, "time": "2026-12-29 13:09:29.830", "step": "05공유설정화면", "kind": "단계 시작", "action": "공유설정화면", "target": "공유하지 않은 상태의 공유 설정 창이 열림", "status": "기록", "error": "", "screenshot": ""}
+{"number": 19, "time": "2026-12-29 13:09:30.745", "step": "05공유설정화면", "kind": "화면 전환", "action": "대화상자 열림 + 메뉴 닫힘", "target": "공유폴더 속성 [explorer.exe] / #32768 / #32768", "status": "기록", "error": "", "screenshot": ""}
+{"number": 20, "time": "2026-12-29 13:09:31.071", "step": "05공유설정화면", "kind": "동작", "action": "메뉴 클릭", "target": "공유 설정", "status": "수행", "error": "", "screenshot": ""}
+{"number": 21, "time": "2026-12-29 13:09:31.439", "step": "05공유설정화면", "kind": "단계 종료", "action": "공유설정화면", "target": "'공유폴더 속성' 창 확인. 아직 공유하지 않은 폴더임", "status": "PASS", "error": "", "screenshot": ""}
+{"number": 22, "time": "2026-12-29 13:09:31.442", "step": "06공유이름", "kind": "단계 시작", "action": "공유이름", "target": "공유가 켜지고 공유 이름이 '공유폴더테스트'으로 입력됨", "status": "기록", "error": "", "screenshot": ""}
+{"number": 23, "time": "2026-12-29 13:09:31.931", "step": "06공유이름", "kind": "동작", "action": "클릭", "target": "이 폴더를 다른 사람과 공유", "status": "수행", "error": "", "screenshot": ""}
+{"number": 24, "time": "2026-12-29 13:09:32.296", "step": "06공유이름", "kind": "화면 전환", "action": "화면 내용 변경", "target": "공유폴더 속성 [explorer.exe] 새 글자: 없음", "status": "기록", "error": "", "screenshot": ""}
+{"number": 25, "time": "2026-12-29 13:09:32.590", "step": "06공유이름", "kind": "동작", "action": "입력", "target": "공유 이름: 공유폴더테스트", "status": "수행", "error": "", "screenshot": ""}
+{"number": 26, "time": "2026-12-29 13:09:33.143", "step": "06공유이름", "kind": "캡처", "action": "[이 폴더를 다른 사람과 공유]를 체크하고 공유 이름에 '공유폴더테스트'를 입력한 뒤 [추가] 버튼을 누릅니다.", "target": "", "status": "기록", "error": "", "screenshot": "캡처/02_공유이름.png"}
+{"number": 27, "time": "2026-12-29 13:09:33.144", "step": "06공유이름", "kind": "단계 종료", "action": "공유이름", "target": "공유 켜짐, 공유 이름: 공유폴더테스트", "status": "PASS", "error": "", "screenshot": ""}
+{"number": 28, "time": "2026-12-29 13:09:33.145", "step": "07공유대상선택", "kind": "단계 시작", "action": "공유대상선택", "target": "DEMO > 테스트팀에서 test01이 추가됨", "status": "기록", "error": "", "screenshot": ""}
+{"number": 29, "time": "2026-12-29 13:09:33.476", "step": "07공유대상선택", "kind": "화면 전환", "action": "대화상자 열림", "target": "부서(그룹) 및 사용자 선택 [explorer.exe]", "status": "기록", "error": "", "screenshot": ""}
+{"number": 30, "time": "2026-12-29 13:09:33.843", "step": "07공유대상선택", "kind": "동작", "action": "클릭", "target": "추가", "status": "수행", "error": "", "screenshot": ""}
+{"number": 31, "time": "2026-12-29 13:09:34.235", "step": "07공유대상선택", "kind": "동작", "action": "펼치기", "target": "DEMO", "status": "수행", "error": "", "screenshot": ""}
+{"number": 32, "time": "2026-12-29 13:09:35.047", "step": "07공유대상선택", "kind": "화면 전환", "action": "화면 내용 변경", "target": "부서(그룹) 및 사용자 선택 [explorer.exe] 새 글자: 테스트팀, 직위, test01 (test01), test02 (test02), test03 (test03), test04 (test04)", "status": "기록", "error": "", "screenshot": ""}
+{"number": 33, "time": "2026-12-29 13:09:35.053", "step": "07공유대상선택", "kind": "동작", "action": "펼치기", "target": "테스트팀", "status": "수행", "error": "", "screenshot": ""}
+{"number": 34, "time": "2026-12-29 13:09:35.350", "step": "07공유대상선택", "kind": "동작", "action": "선택", "target": "test01 (test01)", "status": "수행", "error": "", "screenshot": ""}
+{"number": 35, "time": "2026-12-29 13:09:36.013", "step": "07공유대상선택", "kind": "캡처", "action": "전체 목록에서 [DEMO], [테스트팀] 앞의 [+]를 차례로 눌러 펼치고, test01 (test01)을 선택한 뒤 [추가] 버튼을 누릅니다.", "target": "", "status": "기록", "error": "", "screenshot": "캡처/03_공유대상선택.png"}
+{"number": 36, "time": "2026-12-29 13:09:36.319", "step": "07공유대상선택", "kind": "동작", "action": "클릭", "target": "추가 >>", "status": "수행", "error": "", "screenshot": ""}
+{"number": 37, "time": "2026-12-29 13:09:36.334", "step": "07공유대상선택", "kind": "단계 종료", "action": "공유대상선택", "target": "선택된 목록: test01 (test01) 사용자", "status": "PASS", "error": "", "screenshot": ""}
+{"number": 38, "time": "2026-12-29 13:09:36.335", "step": "08공유대상확인", "kind": "단계 시작", "action": "공유대상확인", "target": "공유 대상 목록에 test01만 있음", "status": "기록", "error": "", "screenshot": ""}
+{"number": 39, "time": "2026-12-29 13:09:36.726", "step": "08공유대상확인", "kind": "캡처", "action": "현재 선택된 목록에서 공유할 사용자를 확인하고 [확인] 버튼을 누릅니다.", "target": "", "status": "기록", "error": "", "screenshot": "캡처/04_공유대상확인.png"}
+{"number": 40, "time": "2026-12-29 13:09:36.799", "step": "08공유대상확인", "kind": "화면 전환", "action": "화면 내용 변경", "target": "부서(그룹) 및 사용자 선택 [explorer.exe] 새 글자: 사용자", "status": "기록", "error": "", "screenshot": ""}
+{"number": 41, "time": "2026-12-29 13:09:37.166", "step": "08공유대상확인", "kind": "화면 전환", "action": "창 닫힘 + 화면 내용 변경", "target": "부서(그룹) 및 사용자 선택 / 공유폴더 속성 [explorer.exe] 새 글자: test01 (test01), 사용자", "status": "기록", "error": "", "screenshot": ""}
+{"number": 42, "time": "2026-12-29 13:09:38.378", "step": "08공유대상확인", "kind": "동작", "action": "클릭", "target": "확인", "status": "수행", "error": "", "screenshot": ""}
+{"number": 43, "time": "2026-12-29 13:09:38.393", "step": "08공유대상확인", "kind": "단계 종료", "action": "공유대상확인", "target": "공유 대상: test01 (test01) 사용자", "status": "PASS", "error": "", "screenshot": ""}
+{"number": 44, "time": "2026-12-29 13:09:38.394", "step": "09사용권한", "kind": "단계 시작", "action": "사용권한", "target": "모든 권한이 허용으로 체크됨", "status": "기록", "error": "", "screenshot": ""}
+{"number": 45, "time": "2026-12-29 13:09:39.117", "step": "09사용권한", "kind": "동작", "action": "클릭", "target": "모든 권한 - 허용", "status": "수행", "error": "", "screenshot": ""}
+{"number": 46, "time": "2026-12-29 13:09:39.725", "step": "09사용권한", "kind": "캡처", "action": "사용 권한에서 [모든 권한]의 허용을 체크하고 [확인] 버튼을 누릅니다.", "target": "", "status": "기록", "error": "", "screenshot": "캡처/05_사용권한.png"}
+{"number": 47, "time": "2026-12-29 13:09:39.726", "step": "09사용권한", "kind": "단계 종료", "action": "사용권한", "target": "모든 권한 허용됨", "status": "PASS", "error": "", "screenshot": ""}
+{"number": 48, "time": "2026-12-29 13:09:39.727", "step": "10공유적용", "kind": "단계 시작", "action": "공유적용", "target": "확인 창에서 [예]를 누르면 오류 없이 창이 닫힘", "status": "기록", "error": "", "screenshot": ""}
+{"number": 49, "time": "2026-12-29 13:09:40.312", "step": "10공유적용", "kind": "화면 전환", "action": "대화상자 열림", "target": "공유 [explorer.exe]", "status": "기록", "error": "", "screenshot": ""}
+{"number": 50, "time": "2026-12-29 13:09:40.737", "step": "10공유적용", "kind": "동작", "action": "클릭", "target": "확인", "status": "수행", "error": "", "screenshot": ""}
+{"number": 51, "time": "2026-12-29 13:09:41.413", "step": "10공유적용", "kind": "캡처", "action": "안내 내용을 확인하고 [예] 버튼을 누릅니다.", "target": "", "status": "기록", "error": "", "screenshot": "캡처/06_공유적용.png"}
+{"number": 52, "time": "2026-12-29 13:09:42.489", "step": "10공유적용", "kind": "화면 전환", "action": "창 닫힘 + 화면 내용 변경", "target": "공유 / 공유폴더 속성 [explorer.exe] 새 글자: 없음", "status": "기록", "error": "", "screenshot": ""}
+{"number": 53, "time": "2026-12-29 13:09:43.067", "step": "10공유적용", "kind": "동작", "action": "클릭", "target": "예", "status": "수행", "error": "", "screenshot": ""}
+{"number": 54, "time": "2026-12-29 13:09:43.181", "step": "10공유적용", "kind": "화면 전환", "action": "창 닫힘 + 화면 내용 변경", "target": "공유폴더 속성 / 자동화도구테스트 [explorer.exe] 새 글자: 없음", "status": "기록", "error": "", "screenshot": ""}
+{"number": 55, "time": "2026-12-29 13:09:45.187", "step": "10공유적용", "kind": "단계 종료", "action": "공유적용", "target": "공유 설정 창이 닫힘 (안내: 하위 폴더에 설정된 권한과 관계 없이 하위 폴더 내 모든 파일이 공유됩니다.  공유하시겠습니까?)", "status": "PASS", "error": "", "screenshot": ""}
+{"number": 56, "time": "2026-12-29 13:09:45.190", "step": "11아이콘확인", "kind": "단계 시작", "action": "아이콘확인", "target": "공유한 폴더의 아이콘이 바뀜", "status": "기록", "error": "", "screenshot": ""}
+{"number": 57, "time": "2026-12-29 13:09:51.370", "step": "11아이콘확인", "kind": "동작", "action": "새로 고침", "target": "탐색기에서 F5", "status": "수행", "error": "", "screenshot": ""}
+{"number": 58, "time": "2026-12-29 13:09:55.773", "step": "11아이콘확인", "kind": "화면 전환", "action": "화면 내용 변경", "target": "자동화도구테스트 [explorer.exe] 새 글자: 없음", "status": "기록", "error": "", "screenshot": ""}
+{"number": 59, "time": "2026-12-29 13:09:58.170", "step": "11아이콘확인", "kind": "캡처", "action": "공유가 끝나면 공유폴더 폴더의 아이콘에 공유 표시가 추가됩니다. (보이지 않으면 F5 키를 눌러 새로 고칩니다)", "target": "", "status": "기록", "error": "", "screenshot": "캡처/07_아이콘확인.png"}
+{"number": 60, "time": "2026-12-29 13:09:58.171", "step": "11아이콘확인", "kind": "단계 종료", "action": "아이콘확인", "target": "폴더 아이콘이 공유 전과 달라짐 (F5 1번)", "status": "PASS", "error": "", "screenshot": ""}
+{"number": 61, "time": "2026-12-29 13:09:58.172", "step": "12공유문서함", "kind": "단계 시작", "action": "공유문서함", "target": "X:\\부서문서함에 '공유폴더테스트' 폴더가 보임", "status": "기록", "error": "", "screenshot": ""}
+{"number": 62, "time": "2026-12-29 13:09:59.977", "step": "12공유문서함", "kind": "화면 전환", "action": "창 열림", "target": "부서문서함 [explorer.exe]", "status": "기록", "error": "", "screenshot": ""}
+{"number": 63, "time": "2026-12-29 13:10:02.451", "step": "12공유문서함", "kind": "동작", "action": "탐색기에서 표시", "target": "X:\\부서문서함\\공유폴더테스트", "status": "수행", "error": "", "screenshot": ""}
+{"number": 64, "time": "2026-12-29 13:10:03.537", "step": "12공유문서함", "kind": "캡처", "action": "공유문서함(X:)으로 이동하면 공유한 폴더가 보입니다.", "target": "", "status": "기록", "error": "", "screenshot": "캡처/08_공유문서함.png"}
+{"number": 65, "time": "2026-12-29 13:10:03.538", "step": "12공유문서함", "kind": "단계 종료", "action": "공유문서함", "target": "공유된 폴더 확인: X:\\부서문서함\\공유폴더테스트", "status": "PASS", "error": "", "screenshot": ""}
+{"number": 66, "time": "2026-12-29 13:10:03.539", "step": "13공유파일확인", "kind": "단계 시작", "action": "공유파일확인", "target": "공유된 폴더 안에 테스트 문서 4개가 모두 있음", "status": "기록", "error": "", "screenshot": ""}
+{"number": 67, "time": "2026-12-29 13:10:06.579", "step": "13공유파일확인", "kind": "화면 전환", "action": "창 열림", "target": "공유폴더테스트 [explorer.exe]", "status": "기록", "error": "", "screenshot": ""}
+{"number": 68, "time": "2026-12-29 13:10:08.029", "step": "13공유파일확인", "kind": "동작", "action": "탐색기에서 표시", "target": "X:\\부서문서함\\공유폴더테스트\\테스트문서1.xlsx", "status": "수행", "error": "", "screenshot": ""}
+{"number": 69, "time": "2026-12-29 13:10:08.985", "step": "13공유파일확인", "kind": "캡처", "action": "공유된 폴더를 열어 파일 목록을 확인합니다.", "target": "", "status": "기록", "error": "", "screenshot": "캡처/09_공유파일확인.png"}
+{"number": 70, "time": "2026-12-29 13:10:08.986", "step": "13공유파일확인", "kind": "단계 종료", "action": "공유파일확인", "target": "공유된 파일 4개 확인 (원본과 크기 같음): 테스트문서1.xlsx, 테스트문서2.pptx, 테스트문서3.docx, 테스트문서4.txt", "status": "PASS", "error": "", "screenshot": ""}
+{"number": 71, "time": "2026-12-29 13:10:08.988", "step": "13공유파일확인", "kind": "화면 전환", "action": "화면 내용 변경", "target": "공유폴더테스트 [explorer.exe] 새 글자: 1개 항목 선택함 4.74KB", "status": "기록", "error": "", "screenshot": ""}
