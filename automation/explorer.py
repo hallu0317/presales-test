@@ -7,13 +7,17 @@ from pathlib import Path
 
 from automation import uia
 from automation.ui_inspect import MENU_CLASS, visible_windows
-from automation.window_control import wait_until
+from automation.window_control import DIALOG_CLASS, wait_until
 
 # 탐색기 선택 옵션: 선택(1) + 다른 선택 해제(4) + 화면에 보이게(8) + 포커스(16)
 SELECT_ONLY = 1 | 4 | 8 | 16
 
 # 공유 표시를 맡는 ClouDoc 아이콘 처리기(02npSharedIconOverlay)의 등록 번호
 SHARED_ICON = "{154ED1EF-0063-46C3-91EE-5C722F084030}"
+
+# 이 프로그램이 연 탐색기 창: 창 번호 → (프로세스 번호, 연 폴더). 사용자가 직접 연 창은 여기에 넣지 않는다.
+opened: dict[int, tuple[int, Path]] = {}
+last_window = 0         # 마지막으로 파일을 보여 준 창
 
 
 def same_path(a, b) -> bool:
@@ -24,28 +28,34 @@ def select_file(path: Path, timeout: float, stop_event, window_handle: int | Non
     """탐색기로 폴더를 열어 파일 하나만 선택하고 창 번호를 돌려준다.
 
     window_handle: 이미 그 폴더를 열어 둔 탐색기 창. 있으면 새 창을 열지 않고 그 창에서 선택한다.
+    정하지 않아도 이 프로그램이 그 폴더를 열어 둔 창이 있으면 다시 쓴다.
     """
-    import win32com.client
-    shell = win32com.client.Dispatch("Shell.Application")
+    global last_window
 
     def folder_windows() -> dict:
-        found = {}
-        for window in shell.Windows():
-            try:
-                if same_path(window.Document.Folder.Self.Path, path.parent):
-                    found[int(window.HWND)] = window
-            except Exception:  # 아직 열리는 중이거나 일반 폴더가 아닌 창은 건너뛴다.
-                continue
-        return found
+        return {handle: window for handle, folder, window in shell_windows() if folder and same_path(folder, path.parent)}
 
+    before = {handle for handle, _, _ in shell_windows()}
     already_open = set(folder_windows())
     started = time.monotonic()
     if window_handle not in already_open:
-        window_handle = None
+        window_handle = next((h for h in already_open if h in opened and not has_dialog(opened[h][0])), None)
+    new_window = refreshed = False
+    if not window_handle:
         subprocess.Popen(f'explorer.exe "{path.parent}"')
 
     def selected_window():
-        for handle, window in folder_windows().items():
+        nonlocal new_window, refreshed
+        windows = folder_windows()
+        if not window_handle and not new_window:    # 방금 연 창을 기억해 두었다가 테스트가 끝나면 닫는다.
+            for handle in windows.keys() - before:
+                opened[handle] = process_of(handle), path.parent
+                new_window = True
+                break
+        if window_handle in windows and not refreshed and time.monotonic() - started > 5:
+            refreshed = True        # 다시 쓰는 창의 목록에 새 파일이 아직 없으면 한 번 새로 고친다.
+            windows[window_handle].Refresh()
+        for handle, window in windows.items():
             if window_handle and handle != window_handle:
                 continue
             # 새 창을 우선 사용한다. 3초가 지나도 없으면 원래 열려 있던 창을 쓴다.
@@ -60,7 +70,59 @@ def select_file(path: Path, timeout: float, stop_event, window_handle: int | Non
                 continue
         return None
 
-    return wait_until(selected_window, timeout, stop_event)
+    found = wait_until(selected_window, timeout, stop_event)
+    last_window = found or last_window
+    return found
+
+
+def shell_windows() -> list[tuple]:
+    """열려 있는 탐색기 창들: (창 번호, 폴더 경로, 창). 경로를 읽을 수 없으면 빈 글자."""
+    import win32com.client
+    found = []
+    for window in win32com.client.Dispatch("Shell.Application").Windows():
+        try:
+            handle = int(window.HWND)
+        except Exception:       # 읽는 사이에 닫힌 창
+            continue
+        try:
+            folder = window.Document.Folder.Self.Path
+        except Exception:       # 아직 열리는 중이거나 일반 폴더가 아닌 창
+            folder = ""
+        found.append((handle, folder, window))
+    return found
+
+
+def process_of(handle: int) -> int:
+    import win32process
+    return win32process.GetWindowThreadProcessId(handle)[1]
+
+
+def has_dialog(process: int) -> bool:
+    """이 탐색기가 띄운 대화상자(공유 설정, 버전 관리 등)가 열려 있는지 확인한다."""
+    return any(w["pid"] == process and w["class"] == DIALOG_CLASS for w in visible_windows())
+
+
+def close_opened(keep=()) -> int:
+    """이 프로그램이 연 탐색기 창을 닫고, 닫은 개수를 돌려준다. keep: 남겨 둘 창 번호.
+
+    사용자가 다른 폴더로 옮겼거나 탭을 추가한 창은 사용자가 쓰는 것으로 보고 닫지 않는다.
+    대화상자가 열려 있는 창은 다음 정리 때 다시 확인한다.
+    """
+    import win32con
+    import win32gui
+    closed = 0
+    windows = shell_windows() if set(opened) - set(keep) else []
+    for handle, (process, folder) in list(opened.items()):
+        if handle in keep:
+            continue
+        folders = [path for number, path, _ in windows if number == handle]     # 탭이 여러 개면 여러 줄이 나온다.
+        if len(folders) != 1 or process_of(handle) != process or (folders[0] and not same_path(folders[0], folder)):
+            del opened[handle]
+        elif folders[0] and not has_dialog(process):
+            win32gui.PostMessage(handle, win32con.WM_CLOSE, 0, 0)
+            del opened[handle]
+            closed += 1
+    return closed
 
 
 def bring_to_front(window_handle: int) -> None:

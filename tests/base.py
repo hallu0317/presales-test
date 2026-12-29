@@ -78,6 +78,7 @@ class StepResult:
     screenshot: str = ""
     error: str = ""
     cause: str = ""     # 실패 원인 분류 (README의 표 참고)
+    log: str = ""       # 이 단계를 실행하는 동안의 실행 로그
 
 
 class TestRun:
@@ -108,6 +109,7 @@ class TestRun:
         self.watcher = None
         self.missing = False    # 이 환경에 없는 기능이라 나머지 단계를 실행하지 않음
         self.cleanup = None     # 중단하거나 끝났을 때 한 번 부르는 함수 (따로 실행한 프로그램 정리)
+        self.lines: list[str] = []      # 지금까지의 실행 로그
         self.log_lock = threading.Lock()  # 화면 감시 스레드도 같은 로그에 쓴다.
 
     def log(self, message: str) -> None:
@@ -115,11 +117,14 @@ class TestRun:
         line = f"{datetime.now():%H:%M:%S} {message}"
         with self.log_lock, open(self.folder / "run.log", "a", encoding="utf-8") as file:
             file.write(line + "\n")
+            self.lines.append(line)
         self.on_log(line)
 
     def execute(self) -> list[StepResult]:
         self.folder.mkdir(parents=True, exist_ok=True)
         self.log(f"[{self.test_name}] 시작")
+        if self.watch != "tree":    # 기능 모니터링은 사용자가 쓰는 화면을 기록하므로 창을 닫지 않는다.
+            self.close_explorers("이전 테스트가 남긴")
         if self.watch:
             from automation.screen_watcher import ScreenWatcher
             self.watcher = ScreenWatcher(self.recorder, save_tree=self.watch == "tree")
@@ -134,17 +139,31 @@ class TestRun:
                     self.log(traceback.format_exc())
             if self.watcher:
                 self.watcher.stop()
+            if self.watch != "tree":
+                self.close_explorers("테스트가 연", keep_last=True)
             summary = summary_text(self.results)
             path = self.recorder.write_timeline(self.results, summary)
             self.log(f"[{self.test_name}] 종료: {summary}")
             self.log(f"타임라인: {path}")
         return self.results
 
+    def close_explorers(self, which: str, keep_last: bool = False) -> None:
+        """테스트가 연 탐색기 창을 닫는다. keep_last: 결과를 볼 수 있게 마지막에 보여 준 창은 남긴다."""
+        from automation import explorer
+        try:
+            count = explorer.close_opened(keep=(explorer.last_window,) if keep_last else ())
+        except Exception:  # 창을 닫지 못해도 테스트와 보고서에는 영향을 주지 않는다.
+            self.log(traceback.format_exc())
+            return
+        if count:
+            self.log(f"{which} 탐색기 창 {count}개를 닫음" + (" (마지막 창은 남김)" if keep_last else ""))
+
     def _run_steps(self) -> None:
         skip_reason = ""
         for number, step in enumerate(self.steps, start=1):
             if self.stop_event.is_set():
                 skip_reason = "사용자가 중단함"
+            first_line = len(self.lines)
             if skip_reason:
                 result = StepResult(self.test_name, step.name, step.expected, skip_reason)
             else:
@@ -157,6 +176,7 @@ class TestRun:
             self.results.append(result)
             cause = f"[{result.cause}] " if result.cause else ""
             self.log(f"{result.status:<10} {step.name} - {cause}{result.actual}")
+            result.log = "\n".join(self.lines[first_line:])
             self.on_result(result)
 
     def _run_step(self, number: int, step: Step) -> StepResult:
@@ -197,6 +217,19 @@ class TestRun:
         if self.recorder.step_shot:
             result.screenshot = str(self.folder / self.recorder.step_shot)
         return result
+
+
+def detail_text(result: StepResult, folder: Path) -> str:
+    """단계 하나의 전체 내용과 관련 로그. 메일이나 메신저에 그대로 붙여넣을 수 있는 글자로 만든다."""
+    head = [("테스트", result.test_name), ("단계", result.step_name), ("판정", result.status), ("원인", result.cause),
+            ("시작", result.started_at), ("걸린 시간", f"{result.seconds:.2f}초"), ("캡처", result.screenshot),
+            ("결과 폴더", str(folder))]
+    parts = ["\n".join(f"{name}: {value}" for name, value in head if value),
+             f"[기대 결과]\n{result.expected}", f"[실제 결과]\n{result.actual}"]
+    if result.error:
+        parts.append(f"[오류]\n{result.error}")
+    parts.append(f"[관련 로그]\n{result.log or '없음'}")
+    return "\n\n".join(parts) + "\n"
 
 
 def summarize(results: list[StepResult]) -> dict:

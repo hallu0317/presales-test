@@ -161,6 +161,7 @@ class FileMenuTest:
                 explorer.bring_to_front(window)
         if window:
             self.recorder.guide(caption, lambda: guide_shot.explorer_view(window, Path(path), files=files), window)
+            explorer.close_opened(keep=(window, self.explorer_window))      # 앞에서 보여 준 다른 폴더의 창은 닫는다.
         return bool(window)
 
     # --- 창 비교 도우미 ---

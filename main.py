@@ -1,5 +1,6 @@
 """ClouDoc 테스트 자동화 - 메인 화면."""
 import os
+import subprocess
 import sys
 import threading
 import traceback
@@ -7,17 +8,17 @@ import warnings
 
 from PySide6.QtCore import QRect, Qt, QThread, Signal
 from PySide6.QtGui import QColor, QPixmap
-from PySide6.QtWidgets import (QApplication, QGridLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel,
+from PySide6.QtWidgets import (QApplication, QDialog, QGridLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel,
                                QMainWindow, QMessageBox, QPlainTextEdit, QProgressBar,
                                QPushButton, QScrollArea, QSplitter, QTableWidget, QTableWidgetItem,
                                QVBoxLayout, QWidget)
 
 import config
-from automation import drives, ui_inspect
+from automation import clipboard, drives, ui_inspect
 from automation.recorder import SHOT_FOLDER
 from automation.screenshot import safe_name
 from tests import environment_check, export_test, grade_test, link_test, policy_test, share_test, version_test, web_link_test
-from tests.base import FAIL, NOT_TESTED, PASS, WARNING, StepFailed, TestRun, summary_text
+from tests.base import FAIL, NOT_TESTED, PASS, WARNING, StepFailed, TestRun, detail_text, summary_text
 
 STATUS_COLORS = {PASS: "#1b7f3b", FAIL: "#c62828", WARNING: "#b26a00", NOT_TESTED: "#6b7280"}
 
@@ -38,6 +39,7 @@ CATEGORIES = [
     ("전체 실행", [("보안 정책 전체 (9개)", "start_policy"), ("전체 테스트 실행", None)]),
 ]
 PLANNED_REPORTS = ["Excel 보고서 생성", "PDF 보고서 생성", "과거 이력 조회"]
+ACTUAL_COLUMN = 3       # 결과 표에서 누르면 전체 내용이 열리는 칸
 
 class Worker(QThread):
     """테스트를 별도 스레드에서 실행해 화면이 멈추지 않게 한다."""
@@ -71,6 +73,57 @@ class Worker(QThread):
             self.crashed.emit(traceback.format_exc())
 
 
+class DetailWindow(QDialog):
+    """단계 하나의 전체 내용과 관련 로그를 보여 주는 메모장 모양의 창."""
+
+    def __init__(self, parent):
+        super().__init__(parent)
+        self.setWindowFlag(Qt.WindowType.WindowMaximizeButtonHint)
+        self.resize(820, 600)
+        self.file = None        # [메모장으로 열기]를 누르면 저장할 파일
+        self.view = QPlainTextEdit(readOnly=True)
+        self.copy_button = QPushButton("전체 복사")
+        self.copy_button.clicked.connect(self.copy_all)
+        notepad_button = QPushButton("메모장으로 열기")
+        notepad_button.clicked.connect(self.open_notepad)
+        close_button = QPushButton("닫기")
+        close_button.clicked.connect(self.close)
+        buttons = QHBoxLayout()
+        buttons.addStretch()
+        for button in (self.copy_button, notepad_button, close_button):
+            button.setMinimumHeight(30)
+            button.setAutoDefault(False)
+            buttons.addWidget(button)
+        layout = QVBoxLayout(self)
+        layout.addWidget(self.view, 1)
+        layout.addLayout(buttons)
+
+    def show_result(self, number, result, folder):
+        self.file = folder / "상세결과" / f"{number:02d}_{safe_name(result.step_name)}.txt"
+        self.setWindowTitle(f"{result.test_name} - {result.step_name} ({result.status})")
+        self.view.setPlainText(detail_text(result, folder))
+        self.copy_button.setText("전체 복사")
+        self.show()
+        self.raise_()
+        self.activateWindow()
+
+    def copy_all(self):
+        try:        # 메모장에서도 줄이 나뉘도록 Windows의 줄바꿈으로 넣는다.
+            clipboard.write_text(self.view.toPlainText().replace("\n", "\r\n"))
+        except Exception as error:      # 다른 프로그램이 클립보드를 계속 쓰고 있는 경우 등
+            QMessageBox.warning(self, "전체 복사", f"복사하지 못했습니다. 다시 눌러 주세요.\n{error}")
+            return
+        self.copy_button.setText("복사됨")
+
+    def open_notepad(self):
+        try:
+            self.file.parent.mkdir(parents=True, exist_ok=True)
+            self.file.write_text(self.view.toPlainText(), encoding="utf-8-sig")
+            subprocess.Popen(["notepad.exe", str(self.file)])
+        except OSError as error:
+            QMessageBox.warning(self, "메모장으로 열기", f"파일을 저장하거나 열지 못했습니다.\n{error}")
+
+
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
@@ -80,6 +133,8 @@ class MainWindow(QMainWindow):
         self.preview = QPixmap()
         self.finish_event = None    # 기능 모니터링에서 [기록 종료]를 누르면 켜진다.
         self.timeline = None        # 마지막 실행의 timeline.html
+        self.shown_run = None       # 결과 표에 표시된 실행
+        self.detail = DetailWindow(self)
 
         # --- 왼쪽: 카테고리별 실행 버튼 ---
         self.notice_box = None      # 기다리는 동안 띄우는 안내 팝업
@@ -126,16 +181,17 @@ class MainWindow(QMainWindow):
         self.summary_label = QLabel("아직 실행한 테스트가 없습니다.")
 
         self.table = QTableWidget(0, 5)
-        self.table.setHorizontalHeaderLabels(["단계", "판정", "기대 결과", "실제 결과", "시간(초)"])
+        self.table.setHorizontalHeaderLabels(["단계", "판정", "기대 결과", "실제 결과 (누르면 전체 보기)", "시간(초)"])
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.table.verticalHeader().hide()
         header = self.table.horizontalHeader()
         for column, width in enumerate([170, 100, 260, 300, 70]):
             self.table.setColumnWidth(column, width)
-        header.setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
+        header.setSectionResizeMode(ACTUAL_COLUMN, QHeaderView.ResizeMode.Stretch)
         # 표에서 행을 고르면 그 단계의 캡처를 보여준다.
         self.table.itemSelectionChanged.connect(self.show_selected_capture)
+        self.table.cellClicked.connect(self.show_detail)
 
         self.log_view = QPlainTextEdit(readOnly=True)
         self.log_view.setMaximumBlockCount(5000)
@@ -320,6 +376,7 @@ class MainWindow(QMainWindow):
             button.setEnabled(False)
         self.stop_button.setEnabled(True)
         self.worker = Worker(name, steps, stop_on_fail, stop_event or threading.Event(), watch)
+        self.shown_run = self.worker.test_run
         self.worker.log.connect(self.log_view.appendPlainText)
         self.worker.step.connect(self.show_step)
         self.worker.result.connect(self.add_result)
@@ -416,6 +473,11 @@ class MainWindow(QMainWindow):
         box.exec()
         if box.clickedButton() is open_button:
             os.startfile(folder)
+
+    def show_detail(self, row, column):
+        """'실제 결과' 칸을 누르면 잘리지 않은 전체 내용과 그 단계의 로그를 연다."""
+        if column == ACTUAL_COLUMN:
+            self.detail.show_result(row + 1, self.shown_run.results[row], self.shown_run.folder)
 
     # --- 캡처 미리보기 ---
     def show_selected_capture(self):
