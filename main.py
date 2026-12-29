@@ -13,8 +13,9 @@ from PySide6.QtWidgets import (QApplication, QGridLayout, QGroupBox, QHBoxLayout
                                QVBoxLayout, QWidget)
 
 import config
-from automation import test_data, ui_inspect
+from automation import ui_inspect
 from automation.recorder import SHOT_FOLDER
+from automation.screenshot import safe_name
 from tests import environment_check, export_test, grade_test, link_test, policy_test, share_test, version_test, web_link_test
 from tests.base import FAIL, NOT_TESTED, PASS, WARNING, StepFailed, TestRun, summary_text
 
@@ -23,8 +24,7 @@ STATUS_COLORS = {PASS: "#1b7f3b", FAIL: "#c62828", WARNING: "#b26a00", NOT_TESTE
 # 왼쪽 버튼의 카테고리. (버튼 이름, 실행할 함수 이름). 함수 이름이 없으면 아직 만들지 않은 기능이다.
 # 기능을 만들면 None을 함수 이름으로 바꾼다. "policy:"는 보안 정책 테스트에서 그 항목만 실행한다.
 CATEGORIES = [
-    ("준비", [("환경 점검", "start_environment_check"), ("테스트 데이터 생성", "start_test_data"),
-             ("UI 진단", "start_inspect")]),
+    ("준비", [("환경 점검", "start_environment_check"), ("기능 모니터링", "start_inspect")]),
     ("Basic", [("문서링크", "start_link"), ("폴더 공유", "start_share"),
                ("버전관리 (자동)", "start_version_auto"), ("현재 버전 저장", "start_version_manual")]),
     ("DiskLock", [("문서반출", "start_export")]),
@@ -78,7 +78,7 @@ class MainWindow(QMainWindow):
         self.resize(1320, 860)
         self.worker = None
         self.preview = QPixmap()
-        self.finish_event = None    # UI 진단에서 [기록 종료]를 누르면 켜진다.
+        self.finish_event = None    # 기능 모니터링에서 [기록 종료]를 누르면 켜진다.
         self.timeline = None        # 마지막 실행의 timeline.html
 
         # --- 왼쪽: 카테고리별 실행 버튼 ---
@@ -203,12 +203,13 @@ class MainWindow(QMainWindow):
 
     def start_inspect(self):
         answer = QMessageBox.information(
-            self, "UI 진단",
+            self, ui_inspect.TEST_NAME,
             "[확인]을 누르면 화면 기록을 시작합니다.\n"
             "진단할 기능을 처음부터 끝까지 직접 실행하세요. 메뉴, 팝업, 페이지가 바뀔 때마다 "
             "캡처와 UI 구조가 저장됩니다.\n\n"
             f"끝나면 [기록 종료]를 누르세요. {ui_inspect.IDLE_SECONDS}초 동안 변화가 없으면 자동으로 끝납니다.\n\n"
-            "이 도구는 읽기만 하며 아무것도 클릭하지 않습니다.",
+            "이 도구는 읽기만 하며 아무것도 클릭하지 않습니다.\n\n"
+            f"저장 경로: {config.EVIDENCE_DIR}\\날짜\\시각_{safe_name(ui_inspect.TEST_NAME)}",
             QMessageBox.StandardButton.Ok | QMessageBox.StandardButton.Cancel)
         if answer == QMessageBox.StandardButton.Ok:
             finish_event = threading.Event()
@@ -216,9 +217,7 @@ class MainWindow(QMainWindow):
             self.start_test(ui_inspect.TEST_NAME, steps, watch="tree")
             self.finish_event = finish_event
             self.stop_button.setText("기록 종료")
-
-    def start_test_data(self):
-        self.start_test(test_data.TEST_NAME, test_data.build_steps())
+            self.summary_label.setText(f"저장 경로: {self.worker.test_run.folder}")
 
     def start_export(self):
         self.confirm_and_start(
@@ -246,7 +245,7 @@ class MainWindow(QMainWindow):
         self.confirm_and_start(
             share_test, "실제 폴더 공유가 ClouDoc 서버에 설정됩니다. 테스트가 끝나도 공유는 해제되지 않습니다.",
             f"공유 이름: {share_test.SHARE_NAME}\n"
-            f"공유 대상: {' > '.join([*share_test.DEPARTMENTS, share_test.TARGET])}\n사용 권한: 모든 권한 허용",
+            f"공유 대상: {', '.join(f'{account or "(미입력)"} ({name})' for name, account in share_test.TARGETS)}\n사용 권한: 모든 권한 허용",
             "이미 공유된 폴더이면 바꾸지 않고 멈춥니다.", f"폴더: {share_test.FOLDER or '(미입력)'}")
 
     def start_grade(self):
@@ -330,7 +329,7 @@ class MainWindow(QMainWindow):
         self.worker.start()
 
     def stop_test(self):
-        if self.finish_event is not None:  # UI 진단은 중단이 아니라 정상 종료로 처리한다.
+        if self.finish_event is not None:  # 기능 모니터링은 중단이 아니라 정상 종료로 처리한다.
             self.finish_event.set()
             self.stop_button.setEnabled(False)
             self.status_label.setText("기록을 정리하는 중")
@@ -395,7 +394,7 @@ class MainWindow(QMainWindow):
         self.stop_button.setText("중단")
         self.finish_event = None
         # 환경 점검처럼 다른 창을 쓰지 않는 테스트는 이 프로그램의 결과 표를 캡처로 남긴다.
-        if run.test_name in (environment_check.TEST_NAME, test_data.TEST_NAME):
+        if run.test_name == environment_check.TEST_NAME:
             folder = run.folder / SHOT_FOLDER
             folder.mkdir(exist_ok=True)
             panel, table = self.table.parentWidget(), self.table    # 제목부터 표의 마지막 줄까지만 담는다.
@@ -404,6 +403,19 @@ class MainWindow(QMainWindow):
             panel.grab(area).save(str(folder / f"01_{run.test_name.replace(' ', '')}.png"))
         self.timeline = run.folder / "timeline.html"
         self.timeline_button.setEnabled(self.timeline.is_file())
+        if run.test_name == ui_inspect.TEST_NAME:
+            self.show_saved_folder(run.folder)
+
+    def show_saved_folder(self, folder):
+        """기능 모니터링이 끝나면 캡처와 UI 구조가 저장된 위치를 알려 준다."""
+        self.summary_label.setText(f"{self.summary_label.text()}\n저장 경로: {folder}")
+        box = QMessageBox(QMessageBox.Icon.Information, ui_inspect.TEST_NAME, f"기록을 저장했습니다.\n\n저장 경로: {folder}",
+                          QMessageBox.StandardButton.Ok, self)
+        box.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)     # 경로를 복사할 수 있게 한다.
+        open_button = box.addButton("폴더 열기", QMessageBox.ButtonRole.ActionRole)
+        box.exec()
+        if box.clickedButton() is open_button:
+            os.startfile(folder)
 
     # --- 캡처 미리보기 ---
     def show_selected_capture(self):

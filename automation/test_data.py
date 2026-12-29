@@ -1,6 +1,7 @@
 """테스트 데이터 준비: 테스트 폴더와 문서 4개를 만든다.
 
 여러 번 실행해도 결과가 같다. 이미 있는 폴더와 파일은 열거나 바꾸지 않고 건너뛴다.
+환경 점검과 각 테스트의 첫 단계에서 자동으로 실행된다.
 """
 import tempfile
 from pathlib import Path
@@ -9,7 +10,6 @@ import config
 from automation.explorer import on_cloudoc_drive
 from tests.base import PASS, WARNING, Step, StepFailed
 
-TEST_NAME = "테스트 데이터 생성"
 FILE_NAMES = ("테스트문서1.xlsx", "테스트문서2.pptx", "테스트문서3.docx", "테스트문서4.txt")
 
 

@@ -137,7 +137,7 @@ class ScreenWatcher(threading.Thread):
 
     def _save(self, action: str, target: str, state: dict) -> None:
         event = self.recorder.record("화면 전환", action, target)
-        if self.save_tree:  # UI 진단: 보고 있는 창과 메뉴만 캡처한다.
+        if self.save_tree:  # 기능 모니터링: 보고 있는 창과 메뉴만 캡처한다.
             view = guide_shot.current_view()
             if view:
                 self.recorder.guide(f"{action}: {target[:80]}", lambda: view,

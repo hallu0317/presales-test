@@ -1,4 +1,4 @@
-"""UI 진단: 사용자가 화면을 넘기는 동안 전환마다 캡처와 UI 구조를 저장한다.
+"""기능 모니터링: 사용자가 화면을 넘기는 동안 전환마다 캡처와 UI 구조를 저장한다.
 
 읽기만 하며 클릭이나 입력은 하지 않는다.
 """
@@ -10,7 +10,7 @@ import psutil
 
 from tests.base import PASS, WARNING, Step
 
-TEST_NAME = "UI 진단"
+TEST_NAME = "기능 모니터링"
 IDLE_SECONDS = 60       # 이 시간 동안 화면 변화가 없으면 기록을 끝낸다.
 MAX_SECONDS = 600       # 최대 기록 시간
 MAX_NODES = 3000        # 요소가 너무 많은 창에서 끝없이 읽지 않도록 제한
