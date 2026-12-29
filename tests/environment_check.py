@@ -1,6 +1,6 @@
 """환경 점검: 자동화 테스트를 시작할 수 있는 PC인지 확인한다.
 
-ClouDoc 기능은 실행하지 않으며, 읽기만 한다.
+테스트 폴더와 문서 4개가 없으면 만든다. 그 밖에는 읽기만 하며, ClouDoc 기능은 실행하지 않는다.
 """
 import sys
 from pathlib import Path
@@ -9,6 +9,7 @@ import psutil
 from PIL import ImageGrab
 
 import config
+from automation import test_data
 from automation.explorer import on_cloudoc_drive
 from automation.screenshot import is_blank
 from tests.base import FAIL, PASS, WARNING, Step
@@ -52,7 +53,7 @@ def check_test_paths():
     if wrong:
         return FAIL, f"ClouDoc 기능은 Y: 또는 Z: 드라이브에서만 가능함: {', '.join(wrong)}"
     if not Path(config.TEST_FILE).is_file():
-        return FAIL, f"테스트 파일이 없음. [테스트 데이터 생성]을 누르세요: {config.TEST_FILE}"
+        return FAIL, f"테스트 파일이 없음. TEST_FILE이 TEST_FOLDER 안의 테스트문서1~4 중 하나인지 확인하세요: {config.TEST_FILE}"
     if not Path(config.TEST_FOLDER).is_dir():
         return FAIL, f"테스트 폴더가 없음: {config.TEST_FOLDER}"
     return PASS, "테스트 파일과 폴더가 존재함"
@@ -79,6 +80,7 @@ def build_steps() -> list[Step]:
         Step("Windows 버전", "Windows 10 또는 11", check_windows),
         Step("ClouDoc 클라이언트", "클라이언트 프로세스가 실행 중", check_client),
         Step("설정값", "config_local.py 필수 항목이 입력됨", check_config),
+        *test_data.build_steps(),       # 없는 폴더와 문서만 만들고, 이미 있으면 그대로 둔다.
         Step("테스트 파일과 폴더", "Y: 또는 Z:에 지정한 파일과 폴더가 존재함", check_test_paths),
         Step("화면 캡처", "화면이 정상적으로 캡처됨", check_capture),
         Step("UI 자동화", "UI Automation으로 창 요소를 읽을 수 있음", check_uia),

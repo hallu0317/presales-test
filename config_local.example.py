@@ -28,5 +28,6 @@ WEBLINK_PASSWORD = ""
 
 # --- 4. 폴더 공유 ---
 SHARE_NAME = "공유폴더테스트"       # 공유 이름. 이것도 사람마다 다르게 하세요.
-SHARE_DEPARTMENTS = []    # 사용자 선택 창에서 차례로 펼칠 부서. 예: ["DEMO", "테스트팀"]
-SHARE_TARGET = ""           # 공유할 사용자의 계정 ID
+# 사용자 선택 창에서 검색할 이름. 신청자, 승인권자 순서이며 ClouDoc에 등록된 사용자 이름과 같아야 합니다.
+# 검색 결과의 계정 ID가 REQUESTER_ID, APPROVER_ID와 같은 사용자만 추가합니다.
+SHARE_SEARCH_NAMES = ["신청자", "승인권자"]

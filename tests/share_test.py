@@ -24,14 +24,18 @@ WINDOW_PROCESS = "explorer.exe"     # 공유 창은 탐색기 안에서 열린�
 # config.py에 아래 이름이 없으면 오른쪽의 기본값을 쓴다. (이전 config.py도 그대로 사용할 수 있다)
 FOLDER = getattr(config, "SHARE_FOLDER", r"Y:\자동화도구테스트\공유폴더")
 SHARE_NAME = getattr(config, "SHARE_NAME", "공유폴더테스트")
-DEPARTMENTS = getattr(config, "SHARE_DEPARTMENTS", ["DEMO", "테스트팀"])
-TARGET = getattr(config, "SHARE_TARGET", "test01")
+# 공유할 계정: (검색할 이름, 계정 ID). 검색 창은 이름으로만 찾으므로, 결과의 계정 ID는 맞는 계정인지 확인하는 데 쓴다.
+TARGETS = list(zip(getattr(config, "SHARE_SEARCH_NAMES", ["신청자", "승인권자"]),
+                   (config.REQUESTER_ID.strip(), config.APPROVER_ID.strip()), strict=True))
+TARGET_IDS = ", ".join(f"{name}({account})" for name, account in TARGETS)
 SHARE_BOX = getattr(config, "SHARE_BOX", r"X:\부서문서함")
 
 # '<폴더> 속성' 창의 컨트롤 번호
 ID_SHARE, ID_NAME, ID_TARGETS, ID_ADD, ID_FULL = 9005, 9006, 9007, 9019, 9165
 # '부서(그룹) 및 사용자 선택' 창의 컨트롤 번호
-ID_TREE, ID_PICK_ADD, ID_PICKED = 9106, 9019, 9007
+ID_TREE, ID_SEARCH, ID_PICKED = 9106, 9083, 9007
+# 사용자 선택 창의 [검색]을 누르면 열리는 창의 컨트롤 번호. [추가]와 [닫기]는 Windows 표준 번호(1, 2)를 쓴다.
+ID_FIND_TEXT, ID_FIND, ID_FOUND, ID_FIND_ADD, ID_FIND_CLOSE = 9044, 9050, 9108, 1, 2
 ID_OK, ID_CANCEL = 1, 2
 
 SHARE_TIMEOUT = 60      # 공유 처리와 공유문서함 반영을 기다리는 최대 시간(초)
@@ -45,6 +49,11 @@ IGNORED_FILES = {"desktop.ini", "thumbs.db"}    # Windows가 만드는 숨김 �
 
 # Windows 표준 메시지 번호
 BM_GETCHECK, BM_CLICK = 0x00F0, 0x00F5
+
+
+def account_pattern(account: str):
+    """계정 ID를 찾는 정규식. test01이 test010과 섞이지 않도록 앞뒤에 글자가 없는 경우만 인정한다."""
+    return re.compile(rf"(?<!\w){re.escape(account)}(?!\w)", re.I)
 
 
 def is_checked(handle) -> bool:
@@ -61,12 +70,11 @@ class ShareTest(FileMenuTest):
         self.shared = Path(SHARE_BOX) / SHARE_NAME
         self.dialog = 0                     # '<폴더> 속성' 창
         self.picker = 0                     # 사용자 선택 창
+        self.finder = 0                     # 사용자 선택 창에서 연 검색 창
         self.before = set()                 # 공유 설정 창을 열기 전에 있던 창
         self.old_icon = None                # 공유하기 전의 폴더 아이콘
         self.icon_window = 0                # 공유할 폴더를 선택한 탐색기 창
         self.shared_at = 0.0                # 공유 확인 창에서 [예]를 누른 시각
-        # test01이 test010과 섞이지 않도록 앞뒤에 글자가 없는 경우만 인정한다.
-        self.target_pattern = re.compile(rf"(?<!\w){re.escape(TARGET.strip())}(?!\w)", re.I)
 
     def steps(self) -> list[Step]:
         return [
@@ -76,9 +84,9 @@ class ShareTest(FileMenuTest):
             Step("공유메뉴", f"'{MENU_PARENT}' 아래에 '{MENU_ITEM}'이 있음", self.open_menu),
             Step("공유설정화면", "공유하지 않은 상태의 공유 설정 창이 열림", self.open_dialog),
             Step("공유이름", f"공유가 켜지고 공유 이름이 '{SHARE_NAME}'으로 입력됨", self.set_name),
-            Step("공유대상선택", f"{' > '.join(DEPARTMENTS)}에서 {TARGET}이 추가됨", self.pick_target),
-            Step("공유대상확인", f"공유 대상 목록에 {TARGET}만 있음", self.confirm_target),
-            Step("사용권한", "모든 권한이 허용으로 체크됨", self.set_permission),
+            Step("공유대상선택", f"이름으로 검색해 {TARGET_IDS}가 추가됨", self.pick_target),
+            Step("공유대상확인", f"공유 대상 목록에 {TARGET_IDS}만 있음", self.confirm_target),
+            Step("사용권한", "공유 대상마다 모든 권한이 허용으로 체크됨", self.set_permission),
             Step("공유적용", "확인 창에서 [예]를 누르면 오류 없이 창이 닫힘", self.apply),
             Step("아이콘확인", "공유 직후 폴더의 아이콘이 바뀜", self.check_icon),
             Step("공유문서함", f"{SHARE_BOX}에 '{SHARE_NAME}' 폴더가 보임", self.open_share_box),
@@ -96,19 +104,21 @@ class ShareTest(FileMenuTest):
             win32gui.PostMessage(handle, BM_CLICK, 0, 0)
 
     def screen_text(self) -> str:
-        return " / ".join(window_texts(h) for h in (self.picker, self.dialog) if h and is_open(h))[:500] or "없음"
+        return " / ".join(window_texts(h) for h in (self.finder, self.picker, self.dialog) if h and is_open(h))[:500] or "없음"
 
     def dialogs(self) -> list[dict]:
         """공유 설정 창을 연 뒤에 새로 뜬 대화상자."""
         return [w for w in self.new_windows(self.before) if w["class"] == DIALOG_CLASS
-                and w["handle"] not in (self.dialog, self.picker)]
+                and w["handle"] not in (self.dialog, self.picker, self.finder)]
 
     # --- 2. 공유할 폴더와 파일 ---
     def prepare_folder(self):
-        empty = [name for name, value in (("SHARE_FOLDER", FOLDER), ("SHARE_NAME", SHARE_NAME), ("SHARE_TARGET", TARGET),
-                                          ("SHARE_BOX", SHARE_BOX), ("SHARE_DEPARTMENTS", DEPARTMENTS)) if not value]
+        empty = [name for name, value in (("SHARE_FOLDER", FOLDER), ("SHARE_NAME", SHARE_NAME), ("SHARE_BOX", SHARE_BOX),
+                                          ("REQUESTER_ID", TARGETS[0][1]), ("APPROVER_ID", TARGETS[1][1])) if not value]
         if empty:
             raise StepFailed("설정 누락", f"config_local.py의 값이 비어 있음: {', '.join(empty)}")
+        if TARGETS[0][1].lower() == TARGETS[1][1].lower():
+            raise StepFailed("설정 오류", f"REQUESTER_ID와 APPROVER_ID가 같은 계정임: {TARGETS[0][1]}")
         if not explorer.on_cloudoc_drive(self.file):
             raise StepFailed("테스트 경로 오류", f"SHARE_FOLDER는 Y: 또는 Z: 경로여야 함: {FOLDER}")
         if not Path(self.shared.anchor).exists():
@@ -193,26 +203,69 @@ class ShareTest(FileMenuTest):
 
     # --- 7. 공유 대상 선택 ---
     @staticmethod
-    def tree_items(parent) -> list:
-        try:
-            return [c for c in parent.children() if c.element_info.control_type == "TreeItem"]
-        except Exception:   # 목록을 불러오는 중
-            return []
+    def only_targets(rows) -> bool:
+        """목록에 신청자와 승인권자가 한 줄씩만 있는지 확인한다."""
+        names = [row[0] if row else "" for row in rows]
+        return len(names) == len(TARGETS) and all(
+            sum(bool(account_pattern(account).search(name)) for name in names) == 1 for _, account in TARGETS)
 
-    def find_user(self):
-        """부서를 차례로 펼치고 사용자 항목을 찾는다. (부서 옆의 + 를 누르는 것과 같다)"""
-        level = self.wait(lambda: self.tree_items(uia.window(find_control(self.picker, ID_TREE)))) or []
-        for name in DEPARTMENTS:
-            node = uia.only([i for i in level if uia.normalize(uia.name_of(i)).lower() == uia.normalize(name).lower()])
-            if not node:
-                raise StepFailed("공유 대상 없음", f"'{name}' 부서를 찾지 못함. 목록: {', '.join(map(uia.name_of, level)) or '없음'}")
-            with self.recorder.action("펼치기", name):
-                node.expand()
-            level = self.wait(lambda: self.tree_items(node)) or []
-        users = [i for i in level if self.target_pattern.search(uia.name_of(i))]
-        if len(users) != 1:
-            raise StepFailed("공유 대상 없음", f"{TARGET}와 일치하는 사용자가 {len(users)}명. 목록: {', '.join(map(uia.name_of, level)) or '없음'}")
-        return users[0]
+    @staticmethod
+    def row_text(rows) -> str:
+        return ", ".join(" ".join(row).strip() for row in rows) or "없음"
+
+    def picked(self) -> list[list[str]]:
+        handle = find_control(self.picker, ID_PICKED)
+        return list_rows(handle) if handle else []
+
+    def open_finder(self) -> None:
+        """사용자 선택 창의 [검색]을 눌러 검색 창을 연다. 이미 열려 있으면 그대로 쓴다."""
+        if self.finder and is_open(self.finder):
+            return
+        self.press(find_control(self.picker, ID_SEARCH), "검색")
+
+        def finder():
+            found = [w["handle"] for w in self.dialogs() if find_control(w["handle"], ID_FIND_TEXT)
+                     and find_control(w["handle"], ID_FOUND)]
+            return found[0] if len(found) == 1 else None
+
+        self.finder = self.wait(finder) or 0
+        if not self.finder:
+            raise StepFailed("사용자 검색 화면 미표시", f"[검색]을 눌렀지만 검색 창이 열리지 않음. 화면: {self.screen_text()}")
+
+    def search_and_add(self, name: str, account: str) -> None:
+        """이름으로 검색해 결과에서 고르고 선택된 목록에 추가한다."""
+        self.open_finder()
+        with self.recorder.action("입력", f"검색할 이름: {name}"):
+            uia.set_value(uia.by_id(self.finder, str(ID_FIND_TEXT)), name)
+        find = find_control(self.finder, ID_FIND)
+        # 이 버튼은 press()의 메시지로 누르면 ClouDoc(npUI.dll)의 오류로 탐색기가 종료된다. 마우스로 누르면 정상이다.
+        # (2026-12-29 VM에서 확인)
+        with self.recorder.action("클릭", "검색"):
+            uia.by_id(self.finder, str(ID_FIND)).click_input()
+        results = find_control(self.finder, ID_FOUND)
+        pattern = account_pattern(account)
+
+        def matches():
+            """검색 결과(이름, 아이디, 직위, 부서명)에서 이름과 계정 ID가 모두 일치하는 줄."""
+            return [row for row in uia.elements(results, "ListItem")
+                    if [uia.name_of(cell).lower() for cell in uia.elements(row, "Text")[:2]] == [name.lower(), account.lower()]]
+
+        found = self.wait(matches, 10) or []
+        if len(found) != 1:
+            raise StepFailed("공유 대상 없음", f"'{name}' 검색 결과에서 계정 ID가 {account}인 사용자가 {len(found)}명. "
+                             f"결과: {self.row_text(list_rows(results))}")
+        user = found[0]
+        with self.recorder.action("선택", uia.name_of(user) or account):
+            uia.select(user)
+        if not self.wait(lambda: uia.is_selected(user), 5):
+            raise StepFailed("공유 대상 선택 실패", f"검색 결과에서 {account}를 선택하지 못함")
+        wait_settled()
+        add = find_control(self.finder, ID_FIND_ADD)
+        self.shoot_window(f"검색할 이름에 '{name}'를 입력하고 [검색] 버튼을 누른 뒤, 결과에서 계정을 선택하고 [추가] 버튼을 누릅니다.",
+                          self.finder, find_control(self.finder, ID_FIND_TEXT), find, user, add)
+        self.press(add, "추가")
+        if not self.wait(lambda: any(row and pattern.search(row[0]) for row in self.picked()), 10):
+            raise StepFailed("공유 대상 추가 실패", f"{account}가 선택된 목록에 추가되지 않음. 목록: {self.row_text(self.picked())}")
 
     def pick_target(self):
         self.press(find_control(self.dialog, ID_ADD), "추가")
@@ -224,67 +277,79 @@ class ShareTest(FileMenuTest):
         self.picker = self.wait(picker) or 0
         if not self.picker:
             raise StepFailed("사용자 선택 화면 미표시", f"'{PICKER_TITLE}' 창이 열리지 않음. 화면: {self.screen_text()}")
-        user = self.find_user()
-        name = uia.name_of(user)
-        with self.recorder.action("선택", name):
-            user.select()
-        if not self.wait(user.is_selected, 5):
-            raise StepFailed("공유 대상 선택 실패", f"{name}을 선택하지 못함")
         wait_settled()
-        add = find_control(self.picker, ID_PICK_ADD)
-        self.shoot_window(f"전체 목록에서 {', '.join(f'[{d}]' for d in DEPARTMENTS)} 앞의 [+]를 차례로 눌러 펼치고, "
-                          f"{name}을 선택한 뒤 [추가] 버튼을 누릅니다.", self.picker, user, add)
-        self.press(add, "추가 >>")
-        rows = self.wait(lambda: list_rows(find_control(self.picker, ID_PICKED)), 10) or []
-        if not self.only_target(rows):
-            raise StepFailed("공유 대상 다름", f"선택된 목록이 {TARGET} 한 명이 아님: {rows}")
-        return PASS, f"선택된 목록: {' '.join(rows[0]).strip()}"
-
-    def only_target(self, rows) -> bool:
-        return len(rows) == 1 and bool(rows[0]) and bool(self.target_pattern.search(rows[0][0]))
+        self.shoot_window("[검색] 버튼을 누릅니다.", self.picker, find_control(self.picker, ID_SEARCH))
+        for name, account in TARGETS:
+            self.search_and_add(name, account)
+        if is_open(self.finder):
+            self.press(find_control(self.finder, ID_FIND_CLOSE), "닫기")
+            if not self.wait(lambda: not is_open(self.finder), 10):
+                raise StepFailed("화면 전환 실패", f"검색 창이 닫히지 않음. 화면: {self.screen_text()}")
+        rows = self.picked()
+        if not self.only_targets(rows):
+            raise StepFailed("공유 대상 다름", f"선택된 목록이 {TARGET_IDS}와 다름: {self.row_text(rows)}")
+        return PASS, f"선택된 목록: {self.row_text(rows)}"
 
     # --- 8. 공유 대상 확인 ---
     def confirm_target(self):
         ok = find_control(self.picker, ID_OK)
-        self.shoot_window("현재 선택된 목록에서 공유할 사용자를 확인하고 [확인] 버튼을 누릅니다.",
+        wait_settled()
+        self.shoot_window("현재 선택된 목록에서 신청자와 승인권자를 확인하고 [확인] 버튼을 누릅니다.",
                           self.picker, *uia.elements(find_control(self.picker, ID_PICKED), "ListItem"), ok)
         self.press(ok, "확인")
         if not self.wait(lambda: not is_open(self.picker)):
             raise StepFailed("화면 전환 실패", f"사용자 선택 창이 닫히지 않음. 화면: {self.screen_text()}")
-        rows = self.wait(self.targets, 10) or []
-        if not self.only_target(rows):
-            raise StepFailed("공유 대상 다름", f"공유 대상 목록이 {TARGET} 한 명이 아님: {rows}")
-        return PASS, f"공유 대상: {' '.join(rows[0]).strip()}"
+        self.wait(lambda: self.only_targets(self.targets()), 10)
+        rows = self.targets()
+        if not self.only_targets(rows):
+            raise StepFailed("공유 대상 다름", f"공유 대상 목록이 {TARGET_IDS}와 다름: {self.row_text(rows)}")
+        return PASS, f"공유 대상: {self.row_text(rows)}"
 
     def targets(self):
         handle = find_control(self.dialog, ID_TARGETS)
         return list_rows(handle) if handle else []
 
     # --- 9. 사용 권한 ---
-    def set_permission(self):
-        # 권한은 목록에서 선택된 사용자에게 적용되므로 선택 상태부터 확인한다.
-        row = uia.only(uia.elements(find_control(self.dialog, ID_TARGETS), "ListItem"))
-        if not row:
-            raise StepFailed("공유 대상 다름", "공유 대상 목록을 읽지 못함")
+    def select_row(self, row) -> None:
+        """공유 대상 목록에서 한 줄을 선택하고, 아래의 권한 칸이 그 사용자의 값으로 바뀌기를 기다린다."""
         if not uia.is_selected(row):
             with self.recorder.action("선택", uia.name_of(row)):
                 uia.select(row)
+            if not self.wait(lambda: uia.is_selected(row), 5):
+                raise StepFailed("공유 대상 선택 실패", f"{uia.name_of(row)}을 선택하지 못함")
+            wait_settled()
+
+    def set_permission(self):
+        # 권한은 목록에서 선택된 사용자에게 적용되므로 한 명씩 선택해 체크한다.
+        rows = uia.elements(find_control(self.dialog, ID_TARGETS), "ListItem")
+        if len(rows) != len(TARGETS):
+            raise StepFailed("공유 대상 다름", f"공유 대상 목록을 읽지 못함: {self.row_text(self.targets())}")
         full = find_control(self.dialog, ID_FULL)
-        if not is_checked(full):
-            self.press(full, "모든 권한 - 허용")
-        if not self.wait(lambda: is_checked(full), 5):
-            raise StepFailed("권한 선택 실패", "모든 권한의 허용이 체크되지 않음")
-        wait_settled()
-        self.shoot_window("사용 권한에서 [모든 권한]의 허용을 체크하고 [확인] 버튼을 누릅니다.",
-                          self.dialog, row, full, find_control(self.dialog, ID_OK))
-        return PASS, "모든 권한 허용됨"
+        for row in rows:
+            name = uia.name_of(row)
+            self.select_row(row)
+            if not is_checked(full):
+                self.press(full, f"모든 권한 - 허용 ({name})")
+            if not self.wait(lambda: is_checked(full), 5):
+                raise StepFailed("권한 선택 실패", f"{name}: 모든 권한의 허용이 체크되지 않음")
+            wait_settled()
+            last = row is rows[-1]
+            self.shoot_window(f"{name}을 선택하고 사용 권한에서 [모든 권한]의 허용을 체크합니다."
+                              + (" 모두 체크했으면 [확인] 버튼을 누릅니다." if last else ""),
+                              self.dialog, row, full, find_control(self.dialog, ID_OK) if last else None)
+        # 다른 사용자를 고른 뒤에도 앞에서 체크한 권한이 남아 있는지 확인한다.
+        for row in rows:
+            self.select_row(row)
+            if not self.wait(lambda: is_checked(full), 5):
+                raise StepFailed("권한 선택 실패", f"{uia.name_of(row)}: 모든 권한의 허용이 유지되지 않음")
+        return PASS, f"모든 권한 허용됨: {TARGET_IDS}"
 
     # --- 10. 적용 ---
     def apply(self):
         # 저장 직전에 이름, 대상, 권한이 그대로인지 다시 확인한다.
-        if (self.share_name() != SHARE_NAME or not self.only_target(self.targets())
+        if (self.share_name() != SHARE_NAME or not self.only_targets(self.targets())
                 or not is_checked(find_control(self.dialog, ID_FULL))):
-            raise StepFailed("설정 변경됨", f"저장하지 않음. 이름: {self.share_name()}, 대상: {self.targets()}")
+            raise StepFailed("설정 변경됨", f"저장하지 않음. 이름: {self.share_name()}, 대상: {self.row_text(self.targets())}")
         self.press(find_control(self.dialog, ID_OK), "확인")
         if not self.wait(lambda: self.dialogs() or not is_open(self.dialog), SHARE_TIMEOUT):
             raise StepFailed("공유 적용 실패", "[확인]을 눌렀지만 화면 변화가 없음")

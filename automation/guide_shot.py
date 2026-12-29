@@ -240,7 +240,7 @@ def edge_view(handle: int, page, others=()) -> dict:
 
 
 def current_view():
-    """지금 보고 있는 창과 열린 메뉴. 이 프로그램의 창만 떠 있으면 None. (UI 진단용)"""
+    """지금 보고 있는 창과 열린 메뉴. 이 프로그램의 창만 떠 있으면 None. (기능 모니터링용)"""
     import win32gui
     front = win32gui.GetForegroundWindow()
     areas = [window_rect(w["handle"]) for w in visible_windows() if w["handle"] == front and w["class"] != MENU_CLASS]
