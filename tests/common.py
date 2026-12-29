@@ -3,10 +3,10 @@ import time
 from pathlib import Path
 
 import config
-from automation import explorer, guide_shot
+from automation import drives, explorer, guide_shot
 from automation.ui_inspect import MENU_CLASS, read_tree, visible_windows
 from automation.window_control import DIALOG_CLASS, wait_until
-from tests.base import PASS, StepFailed
+from tests.base import PASS, StepFailed, require_box
 
 TIMEOUT = 20            # 화면이 뜨기를 기다리는 최대 시간(초). 뜨면 바로 다음으로 넘어간다.
 
@@ -18,7 +18,7 @@ class FileMenuTest:
     def __init__(self, stop_event, get_run):
         self.stop_event = stop_event
         self.get_run = get_run          # 실행 중인 TestRun을 돌려주는 함수
-        self.file = Path(config.TEST_FILE)
+        self.file = drives.resolve(config.TEST_FILE)
         self.explorer_window = None
 
     @property
@@ -30,10 +30,9 @@ class FileMenuTest:
 
     # --- 파일 선택과 우클릭 메뉴 ---
     def select_file(self):
-        if not config.TEST_FILE.strip() or not self.file.is_file():
-            raise StepFailed("테스트 파일 없음", f"config_local.py의 TEST_FILE을 확인하세요: {config.TEST_FILE or '(비어 있음)'}")
-        if not explorer.on_cloudoc_drive(self.file):
-            raise StepFailed("테스트 경로 오류", f"ClouDoc 기능은 Y: 또는 Z: 드라이브에서만 가능함: {self.file}")
+        self.file = require_box(config.TEST_FILE, "TEST_FILE")
+        if not self.file.is_file():
+            raise StepFailed("테스트 파일 없음", f"config_local.py의 TEST_FILE을 확인하세요: {self.file}")
         self.select_item()
         return PASS, f"선택됨: {self.file}"
 

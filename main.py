@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (QApplication, QGridLayout, QGroupBox, QHBoxLayout
                                QVBoxLayout, QWidget)
 
 import config
-from automation import ui_inspect
+from automation import drives, ui_inspect
 from automation.recorder import SHOT_FOLDER
 from automation.screenshot import safe_name
 from tests import environment_check, export_test, grade_test, link_test, policy_test, share_test, version_test, web_link_test
@@ -229,7 +229,7 @@ class MainWindow(QMainWindow):
         self.confirm_and_start(
             link_test, "실제 문서링크가 ClouDoc 서버에 생성되고, Edge로 접속해 문서를 내려받습니다.",
             f"받는 사람: {config.LINK_RECIPIENT}\n인증: 에이전트 로그인, 패스워드\n"
-            f"저장 폴더: {config.DOWNLOAD_FOLDER or '(미입력)'}",
+            f"저장 폴더: {drives.show(config.DOWNLOAD_FOLDER)}",
             "클립보드의 내용이 바뀝니다.")
 
     def start_web_link(self):
@@ -238,7 +238,7 @@ class MainWindow(QMainWindow):
                            "Edge로 접속해 파일을 내려받습니다.",
             f"받는 사람: {web_link_test.RECIPIENT}\n인증: 패스워드\n"
             f"승인권자: {config.APPROVER_ID or '(미입력)'}\n결재방법: {web_link_test.APPROVAL_METHOD}\n"
-            f"저장 폴더: {web_link_test.FOLDER or '(미입력)'}",
+            f"저장 폴더: {drives.show(web_link_test.FOLDER)}",
             "클립보드의 내용이 바뀝니다.")
 
     def start_share(self):
@@ -246,7 +246,7 @@ class MainWindow(QMainWindow):
             share_test, "실제 폴더 공유가 ClouDoc 서버에 설정됩니다. 테스트가 끝나도 공유는 해제되지 않습니다.",
             f"공유 이름: {share_test.SHARE_NAME}\n"
             f"공유 대상: {', '.join(f'{account or "(미입력)"} ({name})' for name, account in share_test.TARGETS)}\n사용 권한: 모든 권한 허용",
-            "이미 공유된 폴더이면 바꾸지 않고 멈춥니다.", f"폴더: {share_test.FOLDER or '(미입력)'}")
+            "이미 공유된 폴더이면 바꾸지 않고 멈춥니다.", f"폴더: {drives.show(share_test.FOLDER)}")
 
     def start_grade(self):
         graded = "\n".join(f"{name} → {grade}" for name, grade in grade_test.GRADED)
@@ -254,7 +254,7 @@ class MainWindow(QMainWindow):
             grade_test, "예시 파일에 실제 문서보안등급을 지정한 뒤, 열 때 취급 권한 알림이 뜨는지 확인합니다.",
             f"{graded}\n{grade_test.PLAIN} → 지정하지 않음",
             "이전 실행에서 지정한 등급은 해제한 뒤 다시 지정합니다. 열려 있는 Office 문서는 저장하고 닫아 주세요.",
-            f"폴더: {grade_test.FOLDER}")
+            f"폴더: {drives.show(grade_test.FOLDER)}")
 
     def start_version_auto(self):
         minutes = version_test.WAIT_MINUTES
@@ -262,13 +262,13 @@ class MainWindow(QMainWindow):
             version_test.AUTO, f"테스트 파일을 Excel로 수정하고, 약 {minutes}분 뒤 자동으로 생긴 버전을 확인해 복원합니다.",
             f"걸리는 시간: 약 {minutes + 2}분 (늦게 반영되면 {version_test.EXTRA_MINUTES}분까지 더 기다림)",
             "기다리는 동안에는 안내 팝업이 뜨며, 그때는 PC를 사용해도 됩니다.\n복원된 파일은 같은 폴더에 남습니다.",
-            f"파일: {version_test.FILE}")
+            f"파일: {drives.show(version_test.FILE)}")
 
     def start_version_manual(self):
         self.confirm_and_start(
             version_test.MANUAL, "테스트 파일을 Excel로 수정하고 현재 버전을 저장한 뒤, 그 버전을 복원하고 삭제합니다.",
             "삭제하는 것은 이번에 저장한 버전 하나이며, 이전 버전은 지우지 않습니다.",
-            "복원된 파일은 같은 폴더에 남습니다.", f"파일: {version_test.FILE}")
+            "복원된 파일은 같은 폴더에 남습니다.", f"파일: {drives.show(version_test.FILE)}")
 
     def start_policy(self, title=policy_test.TEST_NAME, item=""):
         """보안 정책 테스트를 실행한다. item이 있으면 그 항목 하나만 실행한다."""
@@ -299,7 +299,7 @@ class MainWindow(QMainWindow):
         answer = QMessageBox.warning(
             self, module.TEST_NAME,
             f"{effect}\n\n서버(설정값): {config.SERVER_URL or '(미입력)'}\n"
-            f"{target or '파일: ' + (config.TEST_FILE or '(미입력)')}\n{details}\n\n"
+            f"{target or '파일: ' + drives.show(config.TEST_FILE)}\n{details}\n\n"
             f"실행 중에는 마우스와 키보드를 사용하지 마세요.\n{note}",
             QMessageBox.StandardButton.Ok | QMessageBox.StandardButton.Cancel,
             QMessageBox.StandardButton.Cancel)

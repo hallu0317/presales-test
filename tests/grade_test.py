@@ -8,11 +8,11 @@ import time
 from pathlib import Path
 
 import config
-from automation import explorer, guide_shot, test_data, uia
+from automation import drives, explorer, guide_shot, test_data, uia
 from automation.screenshot import wait_settled
 from automation.ui_inspect import visible_windows
 from automation.window_control import DIALOG_CLASS, find_button, is_open, wait_until, window_texts
-from tests.base import PASS, WARNING, Step, StepFailed
+from tests.base import PASS, WARNING, Step, StepFailed, require_box
 from tests.common import FileMenuTest
 
 TEST_NAME = "문서보안등급"
@@ -61,7 +61,7 @@ def document_windows(path: Path) -> list[int]:
 class GradeTest(FileMenuTest):
     def __init__(self, stop_event, get_run):
         super().__init__(stop_event, get_run)
-        self.folder = Path(FOLDER)
+        self.folder = drives.resolve(FOLDER)
         self.window = 0             # '문서 보안등급 설정' 창
         self.old_icon = None        # 등급을 지정하기 전의 파일 아이콘
 
@@ -79,10 +79,7 @@ class GradeTest(FileMenuTest):
 
     # --- 1. 예시 파일 ---
     def prepare_files(self):
-        if not explorer.on_cloudoc_drive(self.folder):
-            raise StepFailed("테스트 경로 오류", f"GRADE_FOLDER는 Y: 또는 Z: 경로여야 함: {self.folder}")
-        if not Path(self.folder.anchor).exists():
-            raise StepFailed("드라이브 없음", f"{self.folder.drive} 드라이브가 보이지 않음. ClouDoc 로그인 상태를 확인하세요")
+        self.folder = require_box(FOLDER, "GRADE_FOLDER")
         opened = [n for n in FILE_NAMES if document_windows(self.folder / n)]
         if grade_windows() or warning_windows() or opened:
             raise StepFailed("창 중복", f"'{WINDOW_TITLE}' 창, 보안 문서 알림 또는 테스트 문서({', '.join(opened) or '없음'})가 "

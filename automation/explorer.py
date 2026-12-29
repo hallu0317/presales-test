@@ -9,9 +9,6 @@ from automation import uia
 from automation.ui_inspect import MENU_CLASS, visible_windows
 from automation.window_control import wait_until
 
-# ClouDoc 기능은 부서문서함(Y:)과 개인문서함(Z:)에서만 사용할 수 있다.
-CLOUDOC_DRIVES = ("Y:", "Z:")
-
 # 탐색기 선택 옵션: 선택(1) + 다른 선택 해제(4) + 화면에 보이게(8) + 포커스(16)
 SELECT_ONLY = 1 | 4 | 8 | 16
 
@@ -21,11 +18,6 @@ SHARED_ICON = "{154ED1EF-0063-46C3-91EE-5C722F084030}"
 
 def same_path(a, b) -> bool:
     return os.path.normcase(os.path.normpath(str(a))) == os.path.normcase(os.path.normpath(str(b)))
-
-
-def on_cloudoc_drive(path) -> bool:
-    """ClouDoc 기능을 쓸 수 있는 드라이브의 경로인지 확인한다."""
-    return Path(path).drive.upper() in CLOUDOC_DRIVES
 
 
 def select_file(path: Path, timeout: float, stop_event, window_handle: int | None = None) -> int | None:

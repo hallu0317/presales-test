@@ -7,10 +7,9 @@
 복사된 링크의 원문과 웹 암호 화면은 그 기록에 없어서, 이름을 하나로 정해 두지 않고 찾는다.
 """
 import re
-from pathlib import Path
 
 import config
-from automation import explorer, test_data, uia
+from automation import drives, test_data, uia
 from automation.link_url import web_link_checks
 from automation.screenshot import wait_settled
 from automation.window_control import wait_until
@@ -22,7 +21,7 @@ TEST_NAME = "대외용 웹링크"
 # config.py에 아래 이름이 없으면 오른쪽의 기본값을 쓴다. (이전 config.py도 그대로 사용할 수 있다)
 RECIPIENT = getattr(config, "WEBLINK_RECIPIENT", "계열사직원")
 PASSWORD = getattr(config, "WEBLINK_PASSWORD", config.LINK_PASSWORD)
-FOLDER = getattr(config, "WEBLINK_FOLDER", r"Y:\자동화도구테스트\대외용웹링크")
+FOLDER = getattr(config, "WEBLINK_FOLDER", r"부서문서함\자동화도구테스트\대외용웹링크")
 APPROVAL_METHOD = getattr(config, "APPROVAL_METHOD", "후결재")
 
 # 결재 화면의 AutomationId
@@ -44,7 +43,7 @@ class WebLinkTest(LinkTest):
     def __init__(self, stop_event, get_run):
         super().__init__(stop_event, get_run)
         self.recipient_name, self.password = RECIPIENT, PASSWORD
-        self.download_folder, self.folder = FOLDER, Path(FOLDER)
+        self.download_folder, self.folder = FOLDER, drives.resolve(FOLDER)
 
     def steps(self) -> list[Step]:
         return [

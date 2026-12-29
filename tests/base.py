@@ -12,6 +12,7 @@ from datetime import datetime
 from pathlib import Path
 
 import config
+from automation import drives
 from automation.recorder import Recorder
 from automation.screenshot import safe_name, wait_settled
 
@@ -31,6 +32,21 @@ class StepFailed(Exception):
     def __init__(self, cause: str, message: str):
         super().__init__(message)
         self.cause = cause
+
+
+def require_box(spec, setting: str, boxes=drives.WORK) -> Path:
+    """설정의 경로가 알맞은 문서함에 있는지 확인하고 이 PC의 실제 경로를 돌려준다. boxes: 허용하는 문서함 이름"""
+    names = " 또는 ".join(boxes)
+    if not str(spec).strip():
+        raise StepFailed("테스트 경로 오류", f"config_local.py의 {setting}이(가) 비어 있음. {names}의 경로를 적으세요")
+    path = drives.resolve(spec)
+    if not path.drive or not Path(path.anchor).exists():
+        raise StepFailed("드라이브 없음", f"{setting}의 문서함을 찾지 못함: {spec}. 연결된 드라이브: {drives.describe()}. "
+                         "ClouDoc 로그인 상태와 문서함 이름을 확인하세요")
+    box = drives.box_of(path)
+    if not any(drives.same_name(box, name) for name in boxes):
+        raise StepFailed("테스트 경로 오류", f"{setting}은(는) {names}의 경로여야 함: {spec} (지금은 {box or '이름 없는 드라이브'})")
+    return path
 
 
 @dataclass

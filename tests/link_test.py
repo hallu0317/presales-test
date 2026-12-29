@@ -9,11 +9,11 @@ import time
 from pathlib import Path
 
 import config
-from automation import clipboard, explorer, guide_shot, test_data, uia
+from automation import clipboard, drives, guide_shot, test_data, uia
 from automation.edge import Edge
 from automation.link_url import UrlError, extract_url, find_url_like, format_checks
 from automation.window_control import wait_until
-from tests.base import PASS, WARNING, Step, StepFailed
+from tests.base import PASS, WARNING, Step, StepFailed, require_box
 from tests.common import FileMenuTest
 
 TEST_NAME = "문서링크"
@@ -62,7 +62,7 @@ class LinkTest(FileMenuTest):
         self.url = ""
         self.edge = None
         self.download_folder = config.DOWNLOAD_FOLDER
-        self.folder = Path(self.download_folder)
+        self.folder = drives.resolve(self.download_folder)
         self.old_files = {}         # 다운로드 전 폴더 내용
         self.downloaded = None
         self.auth_button_id = None  # 암호 화면의 확인 버튼 (팝업의 확인과 구분)
@@ -262,9 +262,7 @@ class LinkTest(FileMenuTest):
     # --- 10. Edge 접속 ---
     def prepare_folder(self):
         """다운로드 폴더를 만든다. 이미 있으면 그대로 둔다."""
-        if not self.download_folder.strip() or not explorer.on_cloudoc_drive(self.folder):
-            raise StepFailed("다운로드 경로 미지정", f"{self.folder_setting}는 Y: 또는 Z: 경로여야 함: "
-                                             f"{self.download_folder or '(비어 있음)'}")
+        self.folder = require_box(self.download_folder, self.folder_setting)
         self.folder.mkdir(parents=True, exist_ok=True)
 
     def open_edge(self):

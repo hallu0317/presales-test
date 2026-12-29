@@ -14,10 +14,10 @@ from types import SimpleNamespace
 from PIL import ImageChops, ImageFilter, ImageGrab
 
 import config
-from automation import excel, explorer, guide_shot, test_data, uia
+from automation import drives, excel, explorer, guide_shot, test_data, uia
 from automation.screenshot import wait_settled
 from automation.window_control import find_dialogs, is_open, wait_until
-from tests.base import PASS, WARNING, Step, StepFailed
+from tests.base import PASS, WARNING, Step, StepFailed, require_box
 from tests.common import FileMenuTest
 
 AUTO_NAME, MANUAL_NAME = "버전관리 (자동)", "현재 버전 저장"
@@ -63,7 +63,7 @@ def has_lightning(image) -> bool:
 class VersionTest(FileMenuTest):
     def __init__(self, stop_event, get_run):
         super().__init__(stop_event, get_run)
-        self.file = Path(FILE)
+        self.file = drives.resolve(FILE)
         self.window = 0             # '버전 관리' 창
         self.old = set()            # 수정하기 전에 있던 버전의 날짜
         self.version = ""           # 이번 테스트로 생긴 버전의 날짜
@@ -122,10 +122,7 @@ class VersionTest(FileMenuTest):
     def prepare_file(self):
         if self.file.suffix.lower() != ".xlsx":
             raise StepFailed("설정 오류", f"VERSION_FILE은 xlsx 파일이어야 함: {self.file}")
-        if not explorer.on_cloudoc_drive(self.file):
-            raise StepFailed("테스트 경로 오류", f"VERSION_FILE은 Y: 또는 Z: 경로여야 함: {self.file}")
-        if not Path(self.file.anchor).exists():
-            raise StepFailed("드라이브 없음", f"{self.file.drive} 드라이브가 보이지 않음. ClouDoc 로그인 상태를 확인하세요")
+        self.file = require_box(FILE, "VERSION_FILE")
         if version_windows() or save_windows():
             raise StepFailed("창 중복", f"'{MENU_LIST}' 또는 '{MENU_SAVE}' 창이 이미 열려 있음. 닫고 다시 실행하세요")
         if self.file.is_file():
