@@ -34,8 +34,8 @@ ID_SHARE, ID_NAME, ID_TARGETS, ID_ADD, ID_FULL = 9005, 9006, 9007, 9019, 9165
 ID_TREE, ID_PICK_ADD, ID_PICKED = 9106, 9019, 9007
 ID_OK, ID_CANCEL = 1, 2
 
-SHARE_TIMEOUT = 90      # 공유 처리와 공유문서함 반영을 기다리는 최대 시간(초)
-ICON_TIMEOUT = 60       # 폴더 아이콘이 바뀌기를 기다리는 최대 시간(초)
+SHARE_TIMEOUT = 60      # 공유 처리와 공유문서함 반영을 기다리는 최대 시간(초)
+ICON_TIMEOUT = 40       # 폴더 아이콘이 바뀌기를 기다리는 최대 시간(초)
 REFRESH_INTERVAL = 5    # 아이콘이 그대로이면 이 간격(초)으로 탐색기에서 F5를 누른다.
 SETTLE = 2              # 창이 닫힌 뒤 늦게 뜨는 오류 창이 있는지 지켜보는 시간(초)
 IGNORED_FILES = {"desktop.ini", "thumbs.db"}    # Windows가 만드는 숨김 파일

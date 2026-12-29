@@ -64,13 +64,15 @@ class TestRun:
                  watch: str = "",
                  on_log: Callable[[str], None] = print,
                  on_step: Callable[[int, int, str], None] = lambda *_: None,
-                 on_result: Callable[[StepResult], None] = lambda _: None):
+                 on_result: Callable[[StepResult], None] = lambda _: None,
+                 on_notice: Callable[[str, bool], None] = lambda *_: None):
         """watch: ""=화면 감시 안 함, "screen"=화면 전환을 글로 기록, "tree"=창 캡처와 UI 구조까지 저장"""
         self.test_name = test_name
         self.steps = steps
         self.stop_on_fail = stop_on_fail
         self.stop_event = stop_event or threading.Event()
         self.on_log, self.on_step, self.on_result = on_log, on_step, on_result
+        self.on_notice = on_notice      # 안내 팝업: (글자, 새로 띄울지). 글자가 비면 닫는다.
         self.results: list[StepResult] = []
         now = datetime.now()
         # 밀리초까지 넣어 연속 실행해도 폴더가 겹치지 않게 한다.
