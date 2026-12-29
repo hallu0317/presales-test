@@ -11,14 +11,14 @@
  2) Python 3.12를 설치합니다. https://www.python.org/downloads/windows/
     3.12 버전의 "Windows installer (64-bit)"를 받아 기본 옵션으로 설치하면 됩니다.
     다른 버전(3.13, 3.14 등)만 있으면 실행되지 않습니다.
- 3) 이 압축 파일을 바탕 화면 등에 풉니다. 압축을 풀지 않고 실행하면 동작하지 않습니다.
+ 3) 저장소를 clone합니다. 압축 파일로 받았다면 바탕 화면 등에 먼저 풉니다.
  4) setup.bat 을 더블클릭합니다. (인터넷 연결 필요, 몇 분 걸릴 수 있음)
     "Setup complete"가 나오면 완료입니다. 이전 버전을 쓰던 PC에서도 한 번 다시 실행하세요.
 
 
 2. 설정 (서버나 계정이 바뀔 때마다)
 -----------------------------------
- 1) edit_config.bat 을 더블클릭하면 설정 파일이 메모장으로 열립니다.
+ 1) edit_config.bat 을 더블클릭하면 내 PC 전용 설정 파일(config_local.py)이 메모장으로 열립니다.
  2) 따옴표 안의 값만 바꾸고 저장합니다.
 
     CUSTOMER_NAME    고객사 또는 테스트 이름
@@ -26,7 +26,7 @@
     REQUESTER_ID     신청자 계정 (ClouDoc에 로그인한 계정)
     APPROVER_ID      승인권자 계정
     TEST_FILE        테스트 파일 (Y: 또는 Z: 드라이브)
-    TEST_FOLDER      테스트 폴더 (Y: 또는 Z: 드라이브)
+    TEST_FOLDER      테스트 폴더 (Y: 또는 Z: 드라이브). 여러 명이 쓰면 사람마다 다르게
     APPROVAL_METHOD  선결재 또는 후결재
     LINK_PASSWORD    문서링크에 걸 테스트용 암호
     DOWNLOAD_FOLDER  문서링크로 내려받은 파일을 저장할 폴더

@@ -31,7 +31,7 @@ class FileMenuTest:
     # --- 파일 선택과 우클릭 메뉴 ---
     def select_file(self):
         if not config.TEST_FILE.strip() or not self.file.is_file():
-            raise StepFailed("테스트 파일 없음", f"config.py의 TEST_FILE을 확인하세요: {config.TEST_FILE or '(비어 있음)'}")
+            raise StepFailed("테스트 파일 없음", f"config_local.py의 TEST_FILE을 확인하세요: {config.TEST_FILE or '(비어 있음)'}")
         if not explorer.on_cloudoc_drive(self.file):
             raise StepFailed("테스트 경로 오류", f"ClouDoc 기능은 Y: 또는 Z: 드라이브에서만 가능함: {self.file}")
         self.select_item()

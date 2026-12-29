@@ -1,23 +1,23 @@
-"""테스트 환경 설정.
+"""팀 공통 기본값. GitHub로 팀원과 함께 쓰는 파일입니다.
 
-이 파일의 값만 바꾸면 됩니다. 따옴표("") 안의 내용만 수정하고 저장하세요.
-수정한 뒤에는 프로그램을 다시 시작해야 반영됩니다.
-비밀번호는 절대 이 파일에 적지 마세요.
+서버 주소, 계정, 테스트 폴더, 링크 암호처럼 PC마다 다른 값은 여기에 적지 말고
+config_local.py에 적으세요. (edit_config.bat으로 열기. GitHub에는 올라가지 않음)
+config_local.py에 같은 이름이 있으면 그 값이 우선합니다.
 """
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent
 
-# --- 1. 테스트 환경 정보 (직접 입력) ---
-CUSTOMER_NAME = "test"          # 예: "OO고객사 POC"
+# --- 1. 테스트 환경 정보 (config_local.py에 입력) ---
+CUSTOMER_NAME = ""          # 예: "OO고객사 POC"
 
 # ClouDoc 서버 주소. 예: "https://cloudoc.example.com"
 # 주의: 기록용 값입니다. 여기를 바꿔도 접속 서버는 바뀌지 않습니다.
 #       실제 접속 서버는 ClouDoc 클라이언트에서 변경하고 다시 로그인하세요.
-SERVER_URL = "192.168.3.254"
+SERVER_URL = ""
 
-REQUESTER_ID = "test01"     # 신청자 테스트 계정 ID (ClouDoc에 로그인한 계정)
-APPROVER_ID = "test02"      # 승인권자 테스트 계정 ID
+REQUESTER_ID = ""     # 신청자 테스트 계정 ID (ClouDoc에 로그인한 계정)
+APPROVER_ID = ""      # 승인권자 테스트 계정 ID
 
 # --- 2. 테스트 파일과 폴더 ---
 # ClouDoc 기능은 Y:(부서문서함) 또는 Z:(개인문서함)에서만 동작합니다.
@@ -33,21 +33,21 @@ EXPORT_BOX = r"Y:\DOC_EXPORT"       # 반출이 끝나면 새 폴더가 생기�
 # --- 4. 문서링크 설정 ---
 LINK_RECIPIENT = "내부직원"         # 받는 사람 (문서링크 창에 표시된 이름)
 # 테스트 링크에만 쓰는 암호입니다. 실제로 쓰는 비밀번호를 적지 마세요.
-LINK_PASSWORD = "1234"
+LINK_PASSWORD = ""
 DOWNLOAD_FOLDER = r"Y:\자동화도구테스트\문서링크"   # 링크로 내려받은 파일을 저장할 폴더
 
 # --- 5. 대외용 웹링크 설정 ---
 # 승인권자와 결재방법은 위의 APPROVER_ID, APPROVAL_METHOD를 함께 사용합니다.
 WEBLINK_RECIPIENT = "계열사직원"    # 받는 사람 (대외용 웹링크 창에 표시된 이름)
 # 테스트 링크에만 쓰는 암호입니다. 실제로 쓰는 비밀번호를 적지 마세요.
-WEBLINK_PASSWORD = "1234"
+WEBLINK_PASSWORD = ""
 WEBLINK_FOLDER = r"Y:\자동화도구테스트\대외용웹링크"   # 링크로 내려받은 파일을 저장할 폴더
 
 # --- 6. 폴더 공유 설정 ---
 SHARE_FOLDER = r"Y:\자동화도구테스트\공유폴더"     # 공유할 폴더. 없으면 만들고 테스트문서 4개를 복사합니다.
 SHARE_NAME = "공유폴더테스트"       # 공유 이름
-SHARE_DEPARTMENTS = ["DEMO", "테스트팀"]    # 사용자 선택 창에서 차례로 펼칠 부서
-SHARE_TARGET = "test01"             # 공유할 사용자의 계정 ID
+SHARE_DEPARTMENTS = []    # 사용자 선택 창에서 차례로 펼칠 부서
+SHARE_TARGET = ""             # 공유할 사용자의 계정 ID
 SHARE_BOX = r"X:\부서문서함"        # 공유한 폴더가 나타나는 공유문서함의 위치
 
 # --- 7. 보안 정책 테스트 설정 ---
@@ -63,3 +63,10 @@ CAPTURE_ALL_SCREENS = False
 
 # ClouDoc 클라이언트의 프로세스 이름
 CLOUDOC_PROCESS = "PlusDrive.exe"
+
+# --- 9. 내 PC 설정 적용 (항상 파일 맨 끝에 두세요) ---
+try:
+    from config_local import *  # noqa: F401,F403
+except ModuleNotFoundError as error:
+    if error.name != "config_local":
+        raise

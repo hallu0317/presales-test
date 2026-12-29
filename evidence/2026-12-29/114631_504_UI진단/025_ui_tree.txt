@@ -1,8 +1,0 @@
-[창] "공유" | 클래스=#32770 | C:\Windows\explorer.exe
-Window | 이름="공유" | AutomationId="" | 클래스="#32770"
-  Image | 이름="" | AutomationId="" | 클래스="Static"
-  Text | 이름="하위 폴더에 설정된 권한과 관계 없이 하위 폴더 내 모든 파일이 공유됩니다.  공유하시겠습니까?" | AutomationId="" | 클래스="Static"
-  Button | 이름="예(Y)" | AutomationId="6" | 클래스="Button"
-  Button | 이름="아니오(N)" | AutomationId="7" | 클래스="Button"
-  TitleBar | 이름="" | AutomationId="" | 클래스="" | 값="공유"
-    Button | 이름="닫기" | AutomationId="" | 클래스=""

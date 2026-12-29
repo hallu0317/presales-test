@@ -7,8 +7,10 @@ if errorlevel 1 goto nopython
 echo [2/2] Installing libraries...
 "%VENV%\Scripts\python.exe" -m pip install --disable-pip-version-check -r requirements.txt
 if errorlevel 1 goto failed
+if not exist config_local.py copy /y config_local.example.py config_local.py >nul
+if not exist config_local.py goto failed
 echo.
-echo Setup complete. Double-click run.bat to start.
+echo Setup complete. Run edit_config.bat to enter your settings, then run.bat to start.
 pause
 exit /b 0
 :nopython

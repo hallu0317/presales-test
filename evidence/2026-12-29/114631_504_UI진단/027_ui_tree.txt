@@ -1,2 +1,0 @@
-[창] "공유폴더 속성" | 클래스=#32770 | C:\Windows\explorer.exe
-Pane | 이름="" | AutomationId="" | 클래스="" | 비활성

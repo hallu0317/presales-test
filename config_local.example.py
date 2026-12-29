@@ -1,0 +1,32 @@
+"""내 PC 전용 설정. GitHub에는 올라가지 않습니다.
+
+따옴표("") 안의 내용만 수정하고 저장한 뒤, 프로그램을 다시 시작하세요.
+config.py에 있는 다른 값(결재방법, 받는 사람 등)도 바꾸려면 같은 이름으로 여기에 적으면 됩니다.
+ClouDoc 로그인 비밀번호는 절대 이 파일에 적지 마세요.
+"""
+
+# --- 1. 테스트 환경 ---
+CUSTOMER_NAME = ""          # 예: "OO고객사 POC"
+# 주의: 기록용 값입니다. 실제 접속 서버는 ClouDoc 클라이언트에서 변경하세요.
+SERVER_URL = ""             # 예: "https://cloudoc.example.com"
+REQUESTER_ID = ""           # 신청자 테스트 계정 ID (이 PC의 ClouDoc에 로그인한 계정)
+APPROVER_ID = ""            # 승인권자 테스트 계정 ID
+
+# --- 2. 테스트 폴더 ---
+# Y:(부서문서함)는 팀원이 함께 쓰는 공간입니다. 같은 서버에서 여러 명이 테스트하면
+# 서로의 파일이 섞이지 않도록 폴더 이름을 사람마다 다르게 하세요. 예: r"Y:\자동화도구테스트_홍길동"
+TEST_FOLDER = r"Y:\자동화도구테스트"
+# 아래 네 줄은 TEST_FOLDER를 따라가므로 보통 바꾸지 않습니다.
+TEST_FILE = TEST_FOLDER + r"\테스트문서1.xlsx"
+DOWNLOAD_FOLDER = TEST_FOLDER + r"\문서링크"
+WEBLINK_FOLDER = TEST_FOLDER + r"\대외용웹링크"
+SHARE_FOLDER = TEST_FOLDER + r"\공유폴더"
+
+# --- 3. 테스트 링크 암호 (테스트 링크에만 쓰는 값. 실제로 쓰는 비밀번호 금지) ---
+LINK_PASSWORD = ""
+WEBLINK_PASSWORD = ""
+
+# --- 4. 폴더 공유 ---
+SHARE_NAME = "공유폴더테스트"       # 공유 이름. 이것도 사람마다 다르게 하세요.
+SHARE_DEPARTMENTS = []    # 사용자 선택 창에서 차례로 펼칠 부서. 예: ["DEMO", "테스트팀"]
+SHARE_TARGET = ""           # 공유할 사용자의 계정 ID

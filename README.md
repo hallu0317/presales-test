@@ -25,12 +25,39 @@ ClouDoc Windows 클라이언트의 기능 테스트를 자동으로 실행하고
 2. `setup.bat`을 더블클릭합니다. 처음 한 번만 하면 됩니다.
    **v3 이하에서 올라온 PC도 한 번 다시 실행하세요.** 보안 정책 테스트에 쓰는 라이브러리가 추가되었습니다.
    라이브러리는 `C:\Users\사용자\ClouDoc_AutoTest_venv`에 설치됩니다.
-3. `edit_config.bat`을 더블클릭하면 `config.py`가 메모장으로 열립니다. 테스트 환경 정보를 입력하고 저장합니다.
+3. `edit_config.bat`을 더블클릭하면 `config_local.py`가 메모장으로 열립니다. 테스트 환경 정보를 입력하고 저장합니다.
    **비밀번호는 적지 마세요.**
 4. `run.bat`을 더블클릭하고 아래 순서로 누릅니다.
    **테스트 데이터 생성** → **환경 점검** → **반출 신청** → **문서링크** → **대외용 웹링크** → **폴더 공유**
 
-`config.py`를 고친 뒤에는 프로그램을 다시 시작해야 반영됩니다.
+`config_local.py`를 고친 뒤에는 프로그램을 다시 시작해야 반영됩니다.
+
+## 팀원 PC에 설치하고 함께 작업하기
+
+처음 한 번:
+
+1. 저장소 관리자에게 GitHub 초대를 받습니다. (비공개 저장소)
+2. Git, Python 3.12, ClouDoc 클라이언트, Edge, Office(Excel, Word)를 설치하고 ClouDoc에 테스트 계정으로 로그인합니다.
+3. `git clone https://github.com/hallu0317/presales-test.git`
+4. `setup.bat` → `edit_config.bat`(내 PC 값 입력) → `run.bat` 순서로 실행합니다.
+5. 보안 정책 테스트를 하려면 `plan.json`을 직접 넣습니다.
+
+| 파일 | GitHub에 올라가나 | 용도 |
+|---|---|---|
+| `config.py` | 예 | 팀 공통 기본값. 바꾸면 모두에게 적용됨 |
+| `config_local.py` | 아니요 | 내 PC의 서버, 계정, 테스트 폴더, 링크 암호. 같은 이름이면 이 값이 우선 |
+| `config_local.example.py` | 예 | `config_local.py`의 견본. 실제 값을 적지 않음 |
+| `plan.json`, `evidence/`, `output/` | 아니요 | 실행 정보와 테스트 결과. 필요하면 따로 전달 |
+
+**같은 서버에서 여러 명이 테스트할 때** `config_local.py`의 `TEST_FOLDER`와 `SHARE_NAME`을 사람마다 다르게 하세요.
+Y:(부서문서함)는 함께 쓰는 공간이라 이름이 같으면 서로의 파일과 공유 설정이 섞입니다.
+
+코드를 고칠 때:
+
+1. `git switch main` → `git pull`로 최신 코드를 받습니다.
+2. `git switch -c 작업이름`으로 브랜치를 만들어 수정하고, ClouDoc이 설치된 PC에서 테스트합니다.
+3. `git add` → `git commit` → `git push -u origin 작업이름` 후 GitHub에서 Pull Request를 만들어 `main`에 합칩니다.
+4. `requirements.txt`가 바뀐 코드를 받았다면 `setup.bat`을 다시 실행합니다. `config_local.py`는 그대로 유지됩니다.
 
 ## VMware VM에서 실행
 
@@ -38,11 +65,11 @@ ClouDoc Windows 클라이언트의 기능 테스트를 자동으로 실행하고
 
 1. VM에 VMware Tools, Python 3.12, ClouDoc 클라이언트를 설치합니다.
 2. VM 스냅샷을 만들어 둡니다. 테스트 후 처음 상태로 되돌릴 때 사용합니다.
-3. `ClouDoc_AutoTest.zip`을 VM 바탕 화면으로 끌어다 놓고 압축을 풉니다.
+3. VM에서 저장소를 clone합니다. (위의 "팀원 PC에 설치하고 함께 작업하기" 참고)
    (Shared Folders로 폴더를 공유해 실행해도 됩니다.)
 4. VM에서 ClouDoc에 먼저 로그인한 뒤 `setup.bat`(처음 한 번)과 `run.bat`을 실행합니다.
    공유 폴더에서 실행하면 빈 드라이브 문자를 임시로 사용하므로 로그인 순서를 지켜 주세요.
-5. `config.py`의 경로는 VM 안에서 보이는 경로로 적습니다.
+5. `config_local.py`의 경로는 VM 안에서 보이는 경로로 적습니다.
    ClouDoc 기능은 부서문서함(Y:)과 개인문서함(Z:)에서만 동작하므로 두 드라이브 중 하나여야 합니다.
 
 테스트 중에는 VM 화면이 잠기지 않게 화면 보호기와 절전을 끕니다.
@@ -70,14 +97,14 @@ VM에 원격 데스크톱으로 접속한 경우 창을 최소화하거나 연�
 
 **실제 반출 신청이 서버에 등록됩니다.** 테스트 계정과 테스트 파일만 사용하세요.
 
-1. `config.py`의 `TEST_FILE`과 `APPROVER_ID`를 확인합니다.
+1. `config_local.py`의 `TEST_FILE`과 `APPROVER_ID`를 확인합니다.
 2. 열려 있는 반출 신청 창을 모두 닫고 **반출 신청**을 누릅니다.
 3. 실행 중에는 마우스와 키보드를 사용하지 않습니다.
 4. 신청 후 확인 팝업이 뜨면 직접 누릅니다. 새로 뜬 창은 자동으로 캡처됩니다. (바로 닫히는 진행 창은 글자만 기록)
 
 신청 창의 반출 목록이 `TEST_FILE`과 다르면 신청하지 않고 멈춥니다.
 신청이 끝나면 `Z:\DOC_EXPORT`에 새로 생긴 폴더(예: `2026-12-28[17.28.56]`)와 그 안의 파일을 확인하고 캡처합니다.
-결재방법은 `config.py`의 `APPROVAL_METHOD`에서 바꿉니다. 선결재는 승인 전까지 반출함에
+결재방법은 `config_local.py`의 `APPROVAL_METHOD`에서 바꿉니다. 선결재는 승인 전까지 반출함에
 파일이 생기지 않을 수 있습니다.
 신청 후 뜬 창의 구조는 결과 폴더의 `result_tree.txt`에 저장됩니다.
 
@@ -85,7 +112,7 @@ VM에 원격 데스크톱으로 접속한 경우 창을 최소화하거나 연�
 
 **실제 문서링크가 서버에 생성됩니다.** 테스트 계정과 테스트 파일만 사용하세요.
 
-1. `config.py`의 `LINK_RECIPIENT`, `LINK_PASSWORD`, `DOWNLOAD_FOLDER`를 확인합니다.
+1. `config_local.py`의 `LINK_RECIPIENT`, `LINK_PASSWORD`, `DOWNLOAD_FOLDER`를 확인합니다.
    `LINK_PASSWORD`는 테스트 링크에만 쓰는 암호입니다. 실제 비밀번호를 적지 마세요.
 2. **문서링크**를 누르고, 끝날 때까지 마우스와 키보드를 사용하지 않습니다.
 
@@ -107,7 +134,7 @@ Edge는 테스트 전용 프로필의 InPrivate 창으로 열립니다. 평소 �
 
 **실제 결재 신청과 대외용 웹링크가 서버에 생성됩니다.** 테스트 계정과 테스트 파일만 사용하세요.
 
-1. `config.py`의 `TEST_FILE`, `APPROVER_ID`(승인권자), `APPROVAL_METHOD`(후결재)와 `WEBLINK_`로 시작하는 값을 확인합니다.
+1. `config_local.py`의 `TEST_FILE`, `APPROVER_ID`(승인권자), `APPROVAL_METHOD`(후결재)와 `WEBLINK_`로 시작하는 값을 확인합니다.
 2. **대외용 웹링크**를 누르고, 끝날 때까지 마우스와 키보드를 사용하지 않습니다.
 
 | 순서 | 단계 | 하는 일 |
@@ -123,7 +150,7 @@ Edge는 테스트 전용 프로필의 InPrivate 창으로 열립니다. 평소 �
 
 후결재를 고르면 신청 버튼의 이름이 [결재 신청]에서 [복사]로 바뀝니다. 같은 버튼이므로 그대로 누릅니다.
 
-| `config.py`의 이름 | 뜻 |
+| `config_local.py`의 이름 | 뜻 |
 |---|---|
 | `WEBLINK_RECIPIENT` | 받는 사람 |
 | `WEBLINK_PASSWORD` | 테스트 링크에만 쓰는 암호 |
@@ -133,7 +160,7 @@ Edge는 테스트 전용 프로필의 InPrivate 창으로 열립니다. 평소 �
 
 **실제 폴더 공유가 서버에 설정되고, 테스트가 끝나도 해제되지 않습니다.** 테스트 계정과 테스트 폴더만 사용하세요.
 
-1. `config.py`에서 `SHARE_`로 시작하는 값을 확인합니다.
+1. `config_local.py`에서 `SHARE_`로 시작하는 값을 확인합니다.
 2. **폴더 공유**를 누르고, 끝날 때까지 마우스와 키보드를 사용하지 않습니다.
 3. **다시 실행하려면 먼저 공유를 해제합니다.** 폴더 우클릭 → 공유 → 공유 폴더 목록 → 공유 해제.
    이미 공유된 폴더이면 아무것도 바꾸지 않고 멈춥니다.
@@ -150,7 +177,7 @@ Edge는 테스트 전용 프로필의 InPrivate 창으로 열립니다. 평소 �
 
 공유할 폴더에 테스트 문서가 아닌 파일이 있으면 공유하지 않고 멈춥니다.
 
-| `config.py`의 이름 | 뜻 |
+| `config_local.py`의 이름 | 뜻 |
 |---|---|
 | `SHARE_FOLDER` | 공유할 폴더 |
 | `SHARE_NAME` | 공유 이름 |
@@ -201,7 +228,7 @@ Edge는 테스트 전용 프로필의 InPrivate 창으로 열립니다. 평소 �
 캡처는 사용자가 하는 동작마다 한 장씩 저장됩니다. (문서링크, 대외용 웹링크, 폴더 공유는 약 9장)
 
 - 관련된 창과 메뉴만 남기고, 바탕화면과 다른 창은 지웁니다. 둘레에 흰 여백을 둡니다.
-- 누르거나 확인할 곳은 빨간 테두리로 표시합니다. 테두리가 필요 없으면 `config.py`에 `CAPTURE_HIGHLIGHT = False`를 추가하세요.
+- 누르거나 확인할 곳은 빨간 테두리로 표시합니다. 테두리가 필요 없으면 `config_local.py`에 `CAPTURE_HIGHLIGHT = False`를 추가하세요.
 - 탐색기와 Edge 창은 글자가 잘 보이도록 1000x680 크기로 맞춥니다. 크기는 `automation/guide_shot.py`의 `WINDOW_SIZE`에서 바꿉니다.
 - 환경 점검과 테스트 데이터 생성은 이 프로그램의 결과 표를 저장합니다.
 - 보안 정책 테스트의 캡처는 `policy_engine`이 찍은 것을 그대로 옮기므로 테두리와 여백이 없습니다.
@@ -224,7 +251,7 @@ Edge는 테스트 전용 프로필의 InPrivate 창으로 열립니다. 평소 �
 
 | 원인 | 뜻과 확인할 것 |
 |---|---|
-| 드라이브 없음 / 테스트 경로 오류 | ClouDoc 로그인 상태, `config.py`의 경로가 Y: 또는 Z:인지 |
+| 드라이브 없음 / 테스트 경로 오류 | ClouDoc 로그인 상태, `config_local.py`의 경로가 Y: 또는 Z:인지 |
 | 테스트 데이터 생성 실패 | 폴더 쓰기 권한, 저장 공간 |
 | 메뉴 없음 | 우클릭 메뉴에 항목이 없음. 서버 정책, 계정 권한. 표시된 메뉴 이름이 함께 기록됨 |
 | 문서링크 화면 미표시 / 대외용 웹링크 화면 미표시 / 화면 구성 다름 | 창이 뜨지 않았거나 이름이 다름. `번호_ui_tree.txt`를 전달해 주세요 |
@@ -262,7 +289,8 @@ Edge는 테스트 전용 프로필의 InPrivate 창으로 열립니다. 평소 �
 | 파일 | 역할 |
 |---|---|
 | `main.py` | 화면(GUI) |
-| `config.py` | 테스트 환경 설정 |
+| `config.py` | 팀 공통 기본값 |
+| `config_local.py` | 내 PC 전용 설정 (GitHub에 올라가지 않음) |
 | `automation/recorder.py` | 증적 기록과 타임라인 보고서 |
 | `automation/screen_watcher.py` | 화면 전환 감지 |
 | `automation/guide_shot.py` | 매뉴얼용 캡처 (창 자르기, 빨간 테두리, 여백) |
@@ -295,4 +323,4 @@ Edge는 테스트 전용 프로필의 InPrivate 창으로 열립니다. 평소 �
 | ClouDoc 클라이언트 FAIL | ClouDoc 실행 후 재시도 |
 | 화면 캡처 FAIL | 화면 잠금, 원격 데스크톱 최소화, 캡처 차단 보안 정책 확인 |
 | 테스트 파일이 없음 | 탐색기에서 경로 확인. ClouDoc 로그아웃 상태면 드라이브가 보이지 않을 수 있음 |
-| 바로 종료되거나 SyntaxError | `config.py`의 따옴표가 지워지지 않았는지 확인 |
+| 바로 종료되거나 SyntaxError | `config_local.py`의 따옴표가 지워지지 않았는지 확인 |

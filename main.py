@@ -271,7 +271,7 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, title, str(error))
             return
         other = ("" if plan["login"].lower() == config.REQUESTER_ID.lower()
-                 else f"\n주의: config.py의 신청자({config.REQUESTER_ID or '미입력'})와 다릅니다.")
+                 else f"\n주의: config_local.py의 신청자({config.REQUESTER_ID or '미입력'})와 다릅니다.")
         answer = QMessageBox.warning(
             self, title,
             f"{plan['login']} 계정에 걸린 정책이 동작하는지 확인합니다. 정책은 바꾸지 않습니다.{other}\n\n"

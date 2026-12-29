@@ -34,10 +34,11 @@ def check_client():
 
 def check_config():
     fields = {"고객사명": config.CUSTOMER_NAME, "서버 주소": config.SERVER_URL,
-              "신청자 계정": config.REQUESTER_ID, "승인권자 계정": config.APPROVER_ID}
+              "신청자 계정": config.REQUESTER_ID, "승인권자 계정": config.APPROVER_ID,
+              "문서링크 암호": config.LINK_PASSWORD, "웹링크 암호": config.WEBLINK_PASSWORD}
     empty = [name for name, value in fields.items() if not value.strip()]
     if empty:
-        return WARNING, f"config.py에 입력 필요: {', '.join(empty)}"
+        return WARNING, f"config_local.py에 입력 필요: {', '.join(empty)}"
     return PASS, "필수 설정이 모두 입력됨"
 
 
@@ -46,7 +47,7 @@ def check_test_paths():
     empty = [name for name, value in (("테스트 파일", config.TEST_FILE),
                                       ("테스트 폴더", config.TEST_FOLDER)) if not value.strip()]
     if empty:
-        return WARNING, f"config.py에 입력 필요: {', '.join(empty)}"
+        return WARNING, f"config_local.py에 입력 필요: {', '.join(empty)}"
     wrong = [p for p in (config.TEST_FILE, config.TEST_FOLDER) if not on_cloudoc_drive(p)]
     if wrong:
         return FAIL, f"ClouDoc 기능은 Y: 또는 Z: 드라이브에서만 가능함: {', '.join(wrong)}"
@@ -77,7 +78,7 @@ def build_steps() -> list[Step]:
     return [
         Step("Windows 버전", "Windows 10 또는 11", check_windows),
         Step("ClouDoc 클라이언트", "클라이언트 프로세스가 실행 중", check_client),
-        Step("설정값", "config.py 필수 항목이 입력됨", check_config),
+        Step("설정값", "config_local.py 필수 항목이 입력됨", check_config),
         Step("테스트 파일과 폴더", "Y: 또는 Z:에 지정한 파일과 폴더가 존재함", check_test_paths),
         Step("화면 캡처", "화면이 정상적으로 캡처됨", check_capture),
         Step("UI 자동화", "UI Automation으로 창 요소를 읽을 수 있음", check_uia),

@@ -66,7 +66,7 @@ class ExportTest(FileMenuTest):
     # --- 1~2. 파일 선택과 우클릭 메뉴 ---
     def select_file(self):
         if not config.APPROVER_ID.strip():
-            raise StepFailed("설정 누락", "config.py의 APPROVER_ID가 비어 있음")
+            raise StepFailed("설정 누락", "config_local.py의 APPROVER_ID가 비어 있음")
         if find_dialogs(DIALOG_TITLE, config.CLOUDOC_PROCESS):
             raise StepFailed("신청 창 중복", "반출 신청 창이 이미 열려 있음. 닫고 다시 실행하세요")
         return super().select_file()

@@ -1,5 +1,0 @@
-[복사된 원문]
-http://192.168.3.254/link/proxy_down_list.jsp?wlkey=lMgC%2FDNSuJbRLF%2FKZyJXcbcHwf7oJinpIhL5Ke37ixDvfEfp0vtgwQ%3D%3D
-
-[정리된 URL]
-http://192.168.3.254/link/proxy_down_list.jsp?wlkey=lMgC%2FDNSuJbRLF%2FKZyJXcbcHwf7oJinpIhL5Ke37ixDvfEfp0vtgwQ%3D%3D

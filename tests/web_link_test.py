@@ -69,7 +69,7 @@ class WebLinkTest(LinkTest):
     # --- 2. 설정과 저장 폴더. 서버에 링크를 만들기 전에 먼저 확인한다. ---
     def check_settings(self):
         if not config.APPROVER_ID.strip():
-            raise StepFailed("설정 누락", "config.py의 APPROVER_ID가 비어 있음")
+            raise StepFailed("설정 누락", "config_local.py의 APPROVER_ID가 비어 있음")
         existed = self.folder.is_dir()
         try:
             self.prepare_folder()

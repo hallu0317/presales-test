@@ -102,7 +102,7 @@ class ShareTest(FileMenuTest):
         empty = [name for name, value in (("SHARE_FOLDER", FOLDER), ("SHARE_NAME", SHARE_NAME), ("SHARE_TARGET", TARGET),
                                           ("SHARE_BOX", SHARE_BOX), ("SHARE_DEPARTMENTS", DEPARTMENTS)) if not value]
         if empty:
-            raise StepFailed("설정 누락", f"config.py의 값이 비어 있음: {', '.join(empty)}")
+            raise StepFailed("설정 누락", f"config_local.py의 값이 비어 있음: {', '.join(empty)}")
         if not explorer.on_cloudoc_drive(self.file):
             raise StepFailed("테스트 경로 오류", f"SHARE_FOLDER는 Y: 또는 Z: 경로여야 함: {FOLDER}")
         if not Path(self.shared.anchor).exists():
