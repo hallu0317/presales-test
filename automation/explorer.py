@@ -15,6 +15,9 @@ CLOUDOC_DRIVES = ("Y:", "Z:")
 # 탐색기 선택 옵션: 선택(1) + 다른 선택 해제(4) + 화면에 보이게(8) + 포커스(16)
 SELECT_ONLY = 1 | 4 | 8 | 16
 
+# 공유 표시를 맡는 ClouDoc 아이콘 처리기(02npSharedIconOverlay)의 등록 번호
+SHARED_ICON = "{154ED1EF-0063-46C3-91EE-5C722F084030}"
+
 
 def same_path(a, b) -> bool:
     return os.path.normcase(os.path.normpath(str(a))) == os.path.normcase(os.path.normpath(str(b)))
@@ -25,8 +28,11 @@ def on_cloudoc_drive(path) -> bool:
     return Path(path).drive.upper() in CLOUDOC_DRIVES
 
 
-def select_file(path: Path, timeout: float, stop_event) -> int | None:
-    """탐색기로 폴더를 열어 파일 하나만 선택하고 창 번호를 돌려준다."""
+def select_file(path: Path, timeout: float, stop_event, window_handle: int | None = None) -> int | None:
+    """탐색기로 폴더를 열어 파일 하나만 선택하고 창 번호를 돌려준다.
+
+    window_handle: 이미 그 폴더를 열어 둔 탐색기 창. 있으면 새 창을 열지 않고 그 창에서 선택한다.
+    """
     import win32com.client
     shell = win32com.client.Dispatch("Shell.Application")
 
@@ -42,12 +48,16 @@ def select_file(path: Path, timeout: float, stop_event) -> int | None:
 
     already_open = set(folder_windows())
     started = time.monotonic()
-    subprocess.Popen(f'explorer.exe "{path.parent}"')
+    if window_handle not in already_open:
+        window_handle = None
+        subprocess.Popen(f'explorer.exe "{path.parent}"')
 
     def selected_window():
         for handle, window in folder_windows().items():
+            if window_handle and handle != window_handle:
+                continue
             # 새 창을 우선 사용한다. 3초가 지나도 없으면 원래 열려 있던 창을 쓴다.
-            if handle in already_open and time.monotonic() - started < 3:
+            if not window_handle and handle in already_open and time.monotonic() - started < 3:
                 continue
             try:
                 selected = [item.Path for item in window.Document.SelectedItems()]
@@ -74,6 +84,27 @@ def refresh(window_handle: int) -> bool:
         return False
     send_keys("{F5}")
     return True
+
+
+def marked_as_shared(path: Path) -> bool | None:
+    """ClouDoc 클라이언트가 이 폴더에 공유 표시를 붙이라고 답하는지 확인한다. 물어볼 수 없으면 None.
+
+    탐색기도 같은 프로그램(npIcon.dll)에 물어 아이콘을 그린다. 여기서 False이면 새로 고침해도 아이콘이 바뀌지 않는다.
+    """
+    import ctypes
+    from ctypes import wintypes
+    import comtypes
+
+    class IconOverlay(comtypes.IUnknown):     # Windows의 IShellIconOverlayIdentifier
+        _iid_ = comtypes.GUID("{0C6C4200-C589-11D0-999A-00C04FD655E1}")
+        _methods_ = [comtypes.COMMETHOD([], ctypes.c_long, "IsMemberOf",
+                                        (["in"], wintypes.LPCWSTR, "path"), (["in"], wintypes.DWORD, "attributes"))]
+
+    try:
+        overlay = comtypes.CoCreateInstance(comtypes.GUID(SHARED_ICON), IconOverlay, comtypes.CLSCTX_INPROC_SERVER)
+        return {0: True, 1: False}.get(overlay.IsMemberOf(str(path), 0x10))     # 0x10 = 폴더
+    except Exception:       # ClouDoc의 버전이 달라 등록 번호가 바뀐 경우 등
+        return None
 
 
 def right_click_selected(window_handle: int, path: Path, timeout: float, stop_event) -> bool:

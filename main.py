@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (QApplication, QGridLayout, QGroupBox, QHBoxLayout
 import config
 from automation import test_data, ui_inspect
 from automation.recorder import SHOT_FOLDER
-from tests import environment_check, export_test, link_test, policy_test, share_test, version_test, web_link_test
+from tests import environment_check, export_test, grade_test, link_test, policy_test, share_test, version_test, web_link_test
 from tests.base import FAIL, NOT_TESTED, PASS, WARNING, StepFailed, TestRun, summary_text
 
 STATUS_COLORS = {PASS: "#1b7f3b", FAIL: "#c62828", WARNING: "#b26a00", NOT_TESTED: "#6b7280"}
@@ -32,7 +32,7 @@ CATEGORIES = [
                        ("프린트 워터마크", "policy:워터마크"), ("인쇄 제어", "policy:인쇄제어"),
                        ("인쇄 로그", None), ("스크린 워터마크", None)]),
     ("PC로그", [("PC로그", None)]),
-    ("문서보안등급", [("문서보안등급", None)]),
+    ("문서보안등급", [("문서보안등급", "start_grade")]),
     ("대외용 웹링크", [("대외용 웹링크", "start_web_link")]),
     ("외부DRM", [("외부DRM 반출", None)]),
     ("전체 실행", [("보안 정책 전체 (9개)", "start_policy"), ("전체 테스트 실행", None)]),
@@ -248,6 +248,14 @@ class MainWindow(QMainWindow):
             f"공유 이름: {share_test.SHARE_NAME}\n"
             f"공유 대상: {' > '.join([*share_test.DEPARTMENTS, share_test.TARGET])}\n사용 권한: 모든 권한 허용",
             "이미 공유된 폴더이면 바꾸지 않고 멈춥니다.", f"폴더: {share_test.FOLDER or '(미입력)'}")
+
+    def start_grade(self):
+        graded = "\n".join(f"{name} → {grade}" for name, grade in grade_test.GRADED)
+        self.confirm_and_start(
+            grade_test, "예시 파일에 실제 문서보안등급을 지정한 뒤, 열 때 취급 권한 알림이 뜨는지 확인합니다.",
+            f"{graded}\n{grade_test.PLAIN} → 지정하지 않음",
+            "이전 실행에서 지정한 등급은 해제한 뒤 다시 지정합니다. 열려 있는 Office 문서는 저장하고 닫아 주세요.",
+            f"폴더: {grade_test.FOLDER}")
 
     def start_version_auto(self):
         minutes = version_test.WAIT_MINUTES

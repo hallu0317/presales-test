@@ -35,7 +35,10 @@ ID_TREE, ID_PICK_ADD, ID_PICKED = 9106, 9019, 9007
 ID_OK, ID_CANCEL = 1, 2
 
 SHARE_TIMEOUT = 60      # 공유 처리와 공유문서함 반영을 기다리는 최대 시간(초)
-ICON_TIMEOUT = 40       # 폴더 아이콘이 바뀌기를 기다리는 최대 시간(초)
+# 처음 공유하는 폴더는 공유문서함을 열기 전까지 ClouDoc이 '공유 안 됨'으로 답해 F5를 눌러도 아이콘이 그대로이다.
+# (VM에서 2026-12-29 확인) 그래서 오래 기다리지 않고, 공유문서함을 연 뒤 '아이콘재확인'에서 다시 본다.
+ICON_TIMEOUT = 15       # 공유 직후 폴더 아이콘이 바뀌기를 기다리는 최대 시간(초)
+RECHECK_TIMEOUT = 20    # 공유문서함을 연 뒤 아이콘이 바뀌기를 기다리는 최대 시간(초)
 REFRESH_INTERVAL = 5    # 아이콘이 그대로이면 이 간격(초)으로 탐색기에서 F5를 누른다.
 SETTLE = 2              # 창이 닫힌 뒤 늦게 뜨는 오류 창이 있는지 지켜보는 시간(초)
 IGNORED_FILES = {"desktop.ini", "thumbs.db"}    # Windows가 만드는 숨김 파일
@@ -60,6 +63,8 @@ class ShareTest(FileMenuTest):
         self.picker = 0                     # 사용자 선택 창
         self.before = set()                 # 공유 설정 창을 열기 전에 있던 창
         self.old_icon = None                # 공유하기 전의 폴더 아이콘
+        self.icon_window = 0                # 공유할 폴더를 선택한 탐색기 창
+        self.shared_at = 0.0                # 공유 확인 창에서 [예]를 누른 시각
         # test01이 test010과 섞이지 않도록 앞뒤에 글자가 없는 경우만 인정한다.
         self.target_pattern = re.compile(rf"(?<!\w){re.escape(TARGET.strip())}(?!\w)", re.I)
 
@@ -75,9 +80,10 @@ class ShareTest(FileMenuTest):
             Step("공유대상확인", f"공유 대상 목록에 {TARGET}만 있음", self.confirm_target),
             Step("사용권한", "모든 권한이 허용으로 체크됨", self.set_permission),
             Step("공유적용", "확인 창에서 [예]를 누르면 오류 없이 창이 닫힘", self.apply),
-            Step("아이콘확인", "공유한 폴더의 아이콘이 바뀜", self.check_icon),
+            Step("아이콘확인", "공유 직후 폴더의 아이콘이 바뀜", self.check_icon),
             Step("공유문서함", f"{SHARE_BOX}에 '{SHARE_NAME}' 폴더가 보임", self.open_share_box),
             Step("공유파일확인", "공유된 폴더 안에 테스트 문서 4개가 모두 있음", self.check_files),
+            Step("아이콘재확인", "공유문서함을 연 뒤에는 공유한 폴더의 아이콘이 바뀌어 있음", self.recheck_icon),
         ]
 
     # --- 공통 도우미 ---
@@ -130,7 +136,8 @@ class ShareTest(FileMenuTest):
         self.select_item()
         guide_shot.bring_to_front(self.explorer_window)
         wait_settled()
-        self.old_icon = guide_shot.row_icon(self.explorer_window, self.file)    # 11단계에서 비교한다.
+        self.icon_window = self.explorer_window
+        self.old_icon = guide_shot.row_icon(self.explorer_window, self.file)    # 11, 14단계에서 비교한다.
         return PASS, f"선택됨: {self.file}"
 
     def open_menu(self):
@@ -292,6 +299,7 @@ class ShareTest(FileMenuTest):
             wait_settled()
             self.shoot_window("안내 내용을 확인하고 [예] 버튼을 누릅니다.", popup, yes)
             self.press(yes, "예")
+            self.shared_at = time.monotonic()
             answered.add(popup)
 
         def finished():
@@ -310,32 +318,54 @@ class ShareTest(FileMenuTest):
         return PASS, "공유 설정 창이 닫힘" + (f" (안내: {message})" if message else "")
 
     # --- 11. 아이콘 ---
-    def check_icon(self):
+    def wait_icon(self, timeout: float) -> tuple[bool, int]:
+        """폴더 아이콘이 공유 전과 달라질 때까지 F5를 누르며 기다린다. (바뀌었는지, F5를 누른 횟수)"""
         refreshed, next_refresh = 0, time.monotonic() + REFRESH_INTERVAL
 
         def changed():
             nonlocal refreshed, next_refresh
             try:
-                guide_shot.bring_to_front(self.explorer_window)
+                guide_shot.bring_to_front(self.icon_window)
             except RuntimeError:    # 다른 창에 가려져 있으면 다음 차례에 다시 확인한다.
                 return False
-            icon = guide_shot.row_icon(self.explorer_window, self.file)
+            icon = guide_shot.row_icon(self.icon_window, self.file)
             if guide_shot.icon_changed(self.old_icon, icon):
                 return True
             # 공유가 끝나도 탐색기가 아이콘을 다시 그리지 않는 경우가 있어 새로 고친다.
-            if time.monotonic() >= next_refresh and explorer.refresh(self.explorer_window):
+            if time.monotonic() >= next_refresh and explorer.refresh(self.icon_window):
                 self.recorder.record("동작", "새로 고침", "탐색기에서 F5", "수행")
                 refreshed, next_refresh = refreshed + 1, time.monotonic() + REFRESH_INTERVAL
             return False
 
-        found = wait_until(changed, ICON_TIMEOUT, self.stop_event, 1)
+        return bool(wait_until(changed, timeout, self.stop_event, 1)), refreshed
+
+    def shoot_icon(self, caption: str) -> None:
         wait_settled()
-        self.recorder.guide(f"공유가 끝나면 {self.file.name} 폴더의 아이콘에 공유 표시가 추가됩니다. "
-                            "(보이지 않으면 F5 키를 눌러 새로 고칩니다)",
-                            lambda: guide_shot.explorer_view(self.explorer_window, self.file), self.explorer_window)
+        self.recorder.guide(caption, lambda: guide_shot.explorer_view(self.icon_window, self.file), self.icon_window)
+
+    def icon_problem(self, when: str, refreshed: int):
+        """아이콘이 그대로일 때의 판정. ClouDoc에 직접 물어 제품이 늦는 것인지 화면만 그대로인지 구분한다."""
+        if explorer.marked_as_shared(self.file) is False:
+            return (WARNING, f"{when} 아이콘이 그대로임 (F5 {refreshed}번). ClouDoc 클라이언트가 아직 '공유 안 됨'으로 "
+                    "답하고 있어 새로 고침으로는 바뀌지 않음", "아이콘 반영 지연 (제품)")
+        return WARNING, f"{when} 아이콘이 바뀐 것을 확인하지 못함 (F5 {refreshed}번). 캡처를 확인하세요", "아이콘 변화 없음"
+
+    def check_icon(self):
+        found, refreshed = self.wait_icon(ICON_TIMEOUT)
         if not found:   # 공유 여부는 다음 단계에서 확인하므로 멈추지 않는다.
-            return WARNING, f"{ICON_TIMEOUT}초 안에 아이콘이 바뀐 것을 확인하지 못함 (F5 {refreshed}번). 캡처를 확인하세요", "아이콘 변화 없음"
+            self.shoot_icon("공유한 직후에는 폴더 아이콘이 바로 바뀌지 않을 수 있습니다. 공유문서함을 연 뒤 다시 확인합니다.")
+            return self.icon_problem(f"공유 후 {ICON_TIMEOUT}초 동안", refreshed)
+        self.shoot_icon(f"공유가 끝나면 {self.file.name} 폴더의 아이콘에 공유 표시가 추가됩니다.")
         return PASS, "폴더 아이콘이 공유 전과 달라짐" + (f" (F5 {refreshed}번)" if refreshed else "")
+
+    def recheck_icon(self):
+        found, refreshed = self.wait_icon(RECHECK_TIMEOUT)
+        self.shoot_icon(f"공유문서함을 연 뒤 원래 위치로 돌아오면 {self.file.name} 폴더의 아이콘에 공유 표시가 보입니다. "
+                        "(보이지 않으면 F5 키를 눌러 새로 고칩니다)")
+        if not found:
+            return self.icon_problem("공유문서함을 연 뒤에도", refreshed)
+        return PASS, (f"폴더 아이콘이 공유 전과 달라짐. 공유 후 {time.monotonic() - self.shared_at:.0f}초가 지난 때 확인"
+                      + (f" (F5 {refreshed}번)" if refreshed else ""))
 
     # --- 12~13. 공유문서함 ---
     def open_share_box(self):
