@@ -9,12 +9,12 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 import config
-from automation import explorer, guide_shot, test_data
+from automation import drives, explorer, guide_shot, test_data
 from automation.screenshot import wait_settled
 from automation.ui_inspect import read_tree
 from automation.window_control import (DIALOG_CLASS, control, find_button, find_control,
                                        find_dialogs, is_open, list_rows, wait_until, window_texts)
-from tests.base import PASS, WARNING, Step, StepFailed, StopRequested
+from tests.base import PASS, WARNING, Step, StepFailed, StopRequested, require_box
 from tests.common import FileMenuTest
 
 TEST_NAME = "반출 신청"
@@ -25,8 +25,8 @@ ID_APPROVER, ID_FILE_LIST, ID_SUBMIT = 9310, 9108, 1
 
 # config.py에 값이 없는 이전 설정 파일도 그대로 쓸 수 있게 기본값을 둔다.
 APPROVAL_METHOD = getattr(config, "APPROVAL_METHOD", "후결재")
-# 반출함은 신청한 파일과 같은 드라이브에 생긴다. (Y:에서 신청하면 Y:\DOC_EXPORT)
-EXPORT_BOX = Path(getattr(config, "EXPORT_BOX", Path(config.TEST_FILE).drive + r"\DOC_EXPORT"))
+# 반출함은 신청한 파일과 같은 문서함에 생긴다. (부서문서함에서 신청하면 부서문서함\DOC_EXPORT)
+EXPORT_BOX = getattr(config, "EXPORT_BOX", drives.split(config.TEST_FILE)[0] + r"\DOC_EXPORT")
 # 반출함 폴더 이름 형식. 예: 2026-12-28[17.28.56]
 FOLDER_PATTERN = re.compile(r"\d{4}-\d{2}-\d{2}\[\d{2}\.\d{2}\.\d{2}\]")
 CLOCK_TOLERANCE = timedelta(minutes=5)  # 서버와 PC의 시계 차이 허용 범위
@@ -43,6 +43,7 @@ class ExportTest(FileMenuTest):
     def __init__(self, stop_event, get_run):
         super().__init__(stop_event, get_run)
         self.dialog = None
+        self.export_box = drives.resolve(EXPORT_BOX)
         self.approver = ""      # 선택한 승인권자 (신청 직전에 다시 확인)
         self.before = set()     # 신청 직전에 이미 열려 있던 창
         self.submitted_at = None  # 신청 버튼을 누른 시각
@@ -69,12 +70,12 @@ class ExportTest(FileMenuTest):
             raise StepFailed("설정 누락", "config_local.py의 APPROVER_ID가 비어 있음")
         if find_dialogs(DIALOG_TITLE, config.CLOUDOC_PROCESS):
             raise StepFailed("신청 창 중복", "반출 신청 창이 이미 열려 있음. 닫고 다시 실행하세요")
+        # 신청한 뒤에 멈추지 않도록 반출함의 문서함도 미리 확인한다.
+        self.export_box = require_box(EXPORT_BOX, "EXPORT_BOX")
         return super().select_file()
 
     def open_menu(self):
-        message = self.open_context_menu(MENU_NAME)
-        self.shoot_menu(MENU_NAME)
-        return PASS, message
+        return PASS, self.open_menu_item(MENU_NAME)
 
     # --- 3. 신청 대화상자 ---
     def open_dialog(self):
@@ -221,14 +222,13 @@ class ExportTest(FileMenuTest):
         return f"[{window['title']}] {text}".strip()
 
     # --- 8. 반출함으로 이동 ---
-    @staticmethod
-    def export_folders() -> set:
-        if not EXPORT_BOX.exists():  # 첫 반출 전에는 반출함이 없을 수 있다.
+    def export_folders(self) -> set:
+        if not self.export_box.exists():  # 첫 반출 전에는 반출함이 없을 수 있다.
             return set()
-        return {p.name for p in EXPORT_BOX.iterdir() if p.is_dir()}
+        return {p.name for p in self.export_box.iterdir() if p.is_dir()}
 
     def new_export_folders(self) -> list[Path]:
-        return [EXPORT_BOX / name for name in sorted(self.export_folders() - self.old_folders)]
+        return [self.export_box / name for name in sorted(self.export_folders() - self.old_folders)]
 
     def find_exported_file(self):
         """새로 생긴 폴더에서 신청한 파일을 찾는다. 아직 내용이 없는(0바이트) 파일은 기다린다."""
@@ -242,7 +242,7 @@ class ExportTest(FileMenuTest):
         self.exported = wait_until(self.find_exported_file, EXPORT_TIMEOUT, self.stop_event, 1)
         folders = self.new_export_folders()
         if not folders:
-            raise StepFailed("반출함 폴더 없음", f"{EXPORT_TIMEOUT}초 안에 {EXPORT_BOX}에 새 폴더가 생기지 않음")
+            raise StepFailed("반출함 폴더 없음", f"{EXPORT_TIMEOUT}초 안에 {self.export_box}에 새 폴더가 생기지 않음")
         # 파일을 찾았으면 그 폴더를, 아니면 가장 최근 이름의 폴더를 보여준다.
         folder = self.exported.parent if self.exported else folders[-1]
         if not self.show_in_explorer(folder, "신청이 끝나면 반출함에 신청 시각으로 된 폴더가 생깁니다."):

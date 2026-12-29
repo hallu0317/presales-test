@@ -7,10 +7,9 @@
 복사된 링크의 원문과 웹 암호 화면은 그 기록에 없어서, 이름을 하나로 정해 두지 않고 찾는다.
 """
 import re
-from pathlib import Path
 
 import config
-from automation import explorer, test_data, uia
+from automation import drives, test_data, uia
 from automation.link_url import web_link_checks
 from automation.screenshot import wait_settled
 from automation.window_control import wait_until
@@ -22,7 +21,7 @@ TEST_NAME = "대외용 웹링크"
 # config.py에 아래 이름이 없으면 오른쪽의 기본값을 쓴다. (이전 config.py도 그대로 사용할 수 있다)
 RECIPIENT = getattr(config, "WEBLINK_RECIPIENT", "계열사직원")
 PASSWORD = getattr(config, "WEBLINK_PASSWORD", config.LINK_PASSWORD)
-FOLDER = getattr(config, "WEBLINK_FOLDER", r"Y:\자동화도구테스트\대외용웹링크")
+FOLDER = getattr(config, "WEBLINK_FOLDER", r"부서문서함\자동화도구테스트\대외용웹링크")
 APPROVAL_METHOD = getattr(config, "APPROVAL_METHOD", "후결재")
 
 # 결재 화면의 AutomationId
@@ -44,14 +43,14 @@ class WebLinkTest(LinkTest):
     def __init__(self, stop_event, get_run):
         super().__init__(stop_event, get_run)
         self.recipient_name, self.password = RECIPIENT, PASSWORD
-        self.download_folder, self.folder = FOLDER, Path(FOLDER)
+        self.download_folder, self.folder = FOLDER, drives.resolve(FOLDER)
 
     def steps(self) -> list[Step]:
         return [
             Step("테스트데이터", "테스트 폴더와 문서 4개가 준비됨", test_data.prepare),
             Step("저장폴더", f"다운로드할 폴더가 준비됨: {FOLDER}", self.check_settings),
             Step("파일선택", "탐색기에서 테스트 파일만 선택됨", self.select_file),
-            Step("링크공유메뉴", f"'{MENU_PARENT}' 아래에 '{self.menu_item}'가 있음", self.open_menu),
+            Step("링크공유메뉴", f"우클릭 메뉴나 '{MENU_PARENT}' 아래에 '{self.menu_item}'가 있음", self.open_menu),
             Step("웹링크화면", f"받는 사람 선택 화면에 '{RECIPIENT}'이 있음", self.open_window),
             Step("받는사람", f"'{RECIPIENT}'이 선택되고 파일 화면으로 넘어감", self.choose_recipient),
             Step("파일확인", "목록에 테스트 파일만 있고 인증 화면으로 넘어감", self.check_files),

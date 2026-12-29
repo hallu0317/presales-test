@@ -14,10 +14,10 @@ from types import SimpleNamespace
 from PIL import ImageChops, ImageFilter, ImageGrab
 
 import config
-from automation import excel, explorer, guide_shot, test_data, uia
+from automation import drives, excel, guide_shot, test_data, uia
 from automation.screenshot import wait_settled
 from automation.window_control import find_dialogs, is_open, wait_until
-from tests.base import PASS, WARNING, Step, StepFailed
+from tests.base import PASS, WARNING, Step, StepFailed, require_box
 from tests.common import FileMenuTest
 
 AUTO_NAME, MANUAL_NAME = "버전관리 (자동)", "현재 버전 저장"
@@ -63,7 +63,7 @@ def has_lightning(image) -> bool:
 class VersionTest(FileMenuTest):
     def __init__(self, stop_event, get_run):
         super().__init__(stop_event, get_run)
-        self.file = Path(FILE)
+        self.file = drives.resolve(FILE)
         self.window = 0             # '버전 관리' 창
         self.old = set()            # 수정하기 전에 있던 버전의 날짜
         self.version = ""           # 이번 테스트로 생긴 버전의 날짜
@@ -78,7 +78,7 @@ class VersionTest(FileMenuTest):
             Step("이전버전확인", "수정하기 전의 버전 목록을 읽음", self.read_old),
             Step("파일수정저장", "Excel에서 한 줄을 추가하고 저장함", self.edit_file),
             Step("반영대기", f"저장 후 {WAIT_MINUTES}분이 지날 때까지 기다림", self.wait_auto),
-            Step("버전관리메뉴", f"'{MENU_PARENT}' 아래의 '{MENU_LIST}'에서 버전 목록이 열림", self.open_list_step),
+            Step("버전관리메뉴", f"우클릭 메뉴나 '{MENU_PARENT}' 아래의 '{MENU_LIST}'에서 버전 목록이 열림", self.open_list_step),
             Step("버전목록확인", "이번에 저장한 뒤의 자동 버전이 목록에 있음", self.check_auto),
             Step("버전복원", "복원이 완료되었다는 안내가 표시됨", self.restore),
             Step("복원파일확인", "같은 폴더에 복원된 파일이 있고 내용이 맞음", self.check_restored_auto),
@@ -91,7 +91,7 @@ class VersionTest(FileMenuTest):
             Step("파일수정저장", "Excel에서 한 줄을 추가하고 저장함", self.edit_file),
             Step("현재버전저장메뉴", f"우클릭 메뉴에 '{MENU_SAVE}'이 있음", self.open_save_menu),
             Step("현재버전저장", "메모 없이 [확인]을 누르면 저장 안내가 표시됨", self.save_version),
-            Step("버전관리메뉴", f"'{MENU_PARENT}' 아래의 '{MENU_LIST}'에서 버전 목록이 열림", self.open_list_step),
+            Step("버전관리메뉴", f"우클릭 메뉴나 '{MENU_PARENT}' 아래의 '{MENU_LIST}'에서 버전 목록이 열림", self.open_list_step),
             Step("버전목록확인", "저장한 버전이 번개 아이콘과 함께 바로 보임", self.check_manual),
             Step("버전복원", "복원이 완료되었다는 안내가 표시됨", self.restore),
             Step("복원파일확인", "같은 폴더에 복원된 파일이 있고 내용이 맞음", self.check_restored_manual),
@@ -122,10 +122,7 @@ class VersionTest(FileMenuTest):
     def prepare_file(self):
         if self.file.suffix.lower() != ".xlsx":
             raise StepFailed("설정 오류", f"VERSION_FILE은 xlsx 파일이어야 함: {self.file}")
-        if not explorer.on_cloudoc_drive(self.file):
-            raise StepFailed("테스트 경로 오류", f"VERSION_FILE은 Y: 또는 Z: 경로여야 함: {self.file}")
-        if not Path(self.file.anchor).exists():
-            raise StepFailed("드라이브 없음", f"{self.file.drive} 드라이브가 보이지 않음. ClouDoc 로그인 상태를 확인하세요")
+        self.file = require_box(FILE, "VERSION_FILE")
         if version_windows() or save_windows():
             raise StepFailed("창 중복", f"'{MENU_LIST}' 또는 '{MENU_SAVE}' 창이 이미 열려 있음. 닫고 다시 실행하세요")
         if self.file.is_file():
@@ -160,13 +157,7 @@ class VersionTest(FileMenuTest):
     def open_list(self, shoot: bool = False) -> list[str]:
         """파일 우클릭 → 파일 관리 → 버전 관리. 목록을 다 읽을 때까지 기다려 날짜들을 돌려준다."""
         self.select_item()
-        if shoot:
-            self.open_submenu(MENU_PARENT, MENU_LIST)
-        else:       # 확인만 할 때는 캡처를 남기지 않는다.
-            self.open_context_menu(MENU_PARENT)
-            self.click_menu(MENU_PARENT)
-            if not self.wait(lambda: explorer.find_menu_item(MENU_LIST), 10):
-                raise StepFailed("메뉴 없음", f"'{MENU_LIST}' 메뉴를 찾지 못함. 표시된 메뉴: {explorer.menu_names()}")
+        self.open_menu_item(MENU_LIST, MENU_PARENT, shoot)      # 확인만 할 때는 캡처를 남기지 않는다.
         self.click_menu(MENU_LIST)
         self.window = self.wait(lambda: uia.only(version_windows())) or 0
         if not self.window:
@@ -266,9 +257,7 @@ class VersionTest(FileMenuTest):
     # --- 현재 버전 저장 4~5 ---
     def open_save_menu(self):
         self.select_item()
-        result = self.open_context_menu(MENU_SAVE)
-        self.shoot_menu(MENU_SAVE)
-        return PASS, result
+        return PASS, self.open_menu_item(MENU_SAVE)
 
     def save_version(self):
         self.click_menu(MENU_SAVE)

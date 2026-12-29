@@ -8,11 +8,11 @@ import time
 from pathlib import Path
 
 import config
-from automation import explorer, guide_shot, test_data, uia
+from automation import drives, explorer, guide_shot, test_data, uia
 from automation.screenshot import wait_settled
 from automation.ui_inspect import visible_windows
 from automation.window_control import DIALOG_CLASS, find_button, is_open, wait_until, window_texts
-from tests.base import PASS, WARNING, Step, StepFailed
+from tests.base import PASS, WARNING, Step, StepFailed, require_box
 from tests.common import FileMenuTest
 
 TEST_NAME = "문서보안등급"
@@ -61,7 +61,7 @@ def document_windows(path: Path) -> list[int]:
 class GradeTest(FileMenuTest):
     def __init__(self, stop_event, get_run):
         super().__init__(stop_event, get_run)
-        self.folder = Path(FOLDER)
+        self.folder = drives.resolve(FOLDER)
         self.window = 0             # '문서 보안등급 설정' 창
         self.old_icon = None        # 등급을 지정하기 전의 파일 아이콘
 
@@ -69,7 +69,7 @@ class GradeTest(FileMenuTest):
         steps = [Step("등급파일준비", f"문서보안등급 폴더에 {', '.join(FILE_NAMES)}가 있음", self.prepare_files)]
         for name, grade in GRADED:
             steps += [
-                Step(f"메뉴_{grade}", f"{name}의 '{MENU_PARENT}' 아래에 '{MENU_ITEM}'이 있음", lambda n=name: self.open_menu(n)),
+                Step(f"메뉴_{grade}", f"{name}의 우클릭 메뉴나 '{MENU_PARENT}' 아래에 '{MENU_ITEM}'이 있음", lambda n=name: self.open_menu(n)),
                 Step(f"지정_{grade}", f"변경 후 보안등급을 {grade}으로 적용하면 오류 없이 창이 닫힘", lambda g=grade: self.set_grade(g)),
                 Step(f"아이콘_{grade}", "파일 아이콘이 저절로 또는 새로 고침 한 번으로 바뀜", lambda g=grade: self.check_icon(g)),
             ]
@@ -79,10 +79,7 @@ class GradeTest(FileMenuTest):
 
     # --- 1. 예시 파일 ---
     def prepare_files(self):
-        if not explorer.on_cloudoc_drive(self.folder):
-            raise StepFailed("테스트 경로 오류", f"GRADE_FOLDER는 Y: 또는 Z: 경로여야 함: {self.folder}")
-        if not Path(self.folder.anchor).exists():
-            raise StepFailed("드라이브 없음", f"{self.folder.drive} 드라이브가 보이지 않음. ClouDoc 로그인 상태를 확인하세요")
+        self.folder = require_box(FOLDER, "GRADE_FOLDER")
         opened = [n for n in FILE_NAMES if document_windows(self.folder / n)]
         if grade_windows() or warning_windows() or opened:
             raise StepFailed("창 중복", f"'{WINDOW_TITLE}' 창, 보안 문서 알림 또는 테스트 문서({', '.join(opened) or '없음'})가 "
@@ -188,10 +185,7 @@ class GradeTest(FileMenuTest):
     def open_menu(self, name: str):
         self.file = self.folder / name
         self.select_item()
-        self.open_context_menu(MENU_PARENT)
-        self.click_menu(MENU_PARENT)
-        if not self.wait(lambda: explorer.find_menu_item(MENU_ITEM), 10):
-            raise StepFailed("메뉴 없음", f"'{MENU_ITEM}' 메뉴를 찾지 못함. 표시된 메뉴: {explorer.menu_names()}")
+        self.open_menu_item(MENU_ITEM, MENU_PARENT, shoot=False)
         self.open_window()
         current, note = self.grades()[0], ""
         if current != NO_GRADE:     # 다시 실행한 경우: 등급을 없앤 뒤 처음부터 지정해야 결과를 확인할 수 있다.
@@ -208,7 +202,7 @@ class GradeTest(FileMenuTest):
         time.sleep(1.5)
         self.select_item()
         self.old_icon = self.read_icon()
-        result = self.open_submenu(MENU_PARENT, MENU_ITEM)
+        result = self.open_menu_item(MENU_ITEM, MENU_PARENT)
         return PASS, result + note
 
     def set_grade(self, grade: str):

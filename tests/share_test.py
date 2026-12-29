@@ -9,11 +9,11 @@ import time
 from pathlib import Path
 
 import config
-from automation import explorer, guide_shot, test_data, uia
+from automation import drives, explorer, guide_shot, test_data, uia
 from automation.screenshot import wait_settled
 from automation.window_control import (DIALOG_CLASS, find_button, find_control, find_dialogs,
                                        is_open, list_rows, wait_until, window_texts)
-from tests.base import PASS, WARNING, Step, StepFailed
+from tests.base import PASS, WARNING, Step, StepFailed, require_box
 from tests.common import FileMenuTest
 
 TEST_NAME = "폴더 공유"
@@ -21,14 +21,14 @@ MENU_PARENT, MENU_ITEM = "공유", "공유 설정"
 PICKER_TITLE = "부서(그룹) 및 사용자 선택"
 WINDOW_PROCESS = "explorer.exe"     # 공유 창은 탐색기 안에서 열린다.
 
-# config.py에 아래 이름이 없으면 오른쪽의 기본값을 쓴다. (이전 config.py도 그대로 사용할 수 있다)
-FOLDER = getattr(config, "SHARE_FOLDER", r"Y:\자동화도구테스트\공유폴더")
-SHARE_NAME = getattr(config, "SHARE_NAME", "공유폴더테스트")
+FOLDER, SHARE_NAME, SHARE_BOX = config.SHARE_FOLDER, config.SHARE_NAME, config.SHARE_BOX
 # 공유할 계정: (검색할 이름, 계정 ID). 검색 창은 이름으로만 찾으므로, 결과의 계정 ID는 맞는 계정인지 확인하는 데 쓴다.
-TARGETS = list(zip(getattr(config, "SHARE_SEARCH_NAMES", ["신청자", "승인권자"]),
-                   (config.REQUESTER_ID.strip(), config.APPROVER_ID.strip()), strict=True))
+# 이름을 잘못 적어도 프로그램은 켜지도록 여기서는 멈추지 않고, 테스트의 '공유폴더준비' 단계에서 확인한다.
+NAMES = config.SHARE_SEARCH_NAMES
+NAMES_OK = isinstance(NAMES, (list, tuple)) and len(NAMES) == 2 and all(isinstance(n, str) and n.strip() for n in NAMES)
+TARGETS = list(zip([n.strip() for n in NAMES] if NAMES_OK else ["이름 오류", "이름 오류"],
+                   (config.REQUESTER_ID.strip(), config.APPROVER_ID.strip())))
 TARGET_IDS = ", ".join(f"{name}({account})" for name, account in TARGETS)
-SHARE_BOX = getattr(config, "SHARE_BOX", r"X:\부서문서함")
 
 # '<폴더> 속성' 창의 컨트롤 번호
 ID_SHARE, ID_NAME, ID_TARGETS, ID_ADD, ID_FULL = 9005, 9006, 9007, 9019, 9165
@@ -61,13 +61,21 @@ def is_checked(handle) -> bool:
     return bool(handle) and win32gui.SendMessage(handle, BM_GETCHECK, 0, 0) == 1
 
 
+def share_box(source: Path) -> Path:
+    """source를 공유하면 나타나는 위치. 공유문서함에는 원래 문서함의 이름으로 된 폴더가 있다."""
+    box, name = drives.resolve(SHARE_BOX), drives.box_of(source)
+    if name in drives.DEPARTMENT and box.name in drives.DEPARTMENT:
+        return box.with_name(name)      # 전사문서함을 쓰는 환경이면 공유문서함\전사문서함
+    return box
+
+
 class ShareTest(FileMenuTest):
     item_kind = "폴더"
 
     def __init__(self, stop_event, get_run):
         super().__init__(stop_event, get_run)
-        self.file = Path(FOLDER)            # 우클릭할 대상
-        self.shared = Path(SHARE_BOX) / SHARE_NAME
+        self.file = drives.resolve(FOLDER)  # 우클릭할 대상
+        self.shared = share_box(self.file) / SHARE_NAME     # 공유문서함에 나타날 폴더
         self.dialog = 0                     # '<폴더> 속성' 창
         self.picker = 0                     # 사용자 선택 창
         self.finder = 0                     # 사용자 선택 창에서 연 검색 창
@@ -81,7 +89,7 @@ class ShareTest(FileMenuTest):
             Step("테스트데이터", "테스트 폴더와 문서 4개가 준비됨", test_data.prepare),
             Step("공유폴더준비", "공유할 폴더에 테스트 문서 4개만 있음", self.prepare_folder),
             Step("폴더선택", "탐색기에서 공유할 폴더만 선택됨", self.select_file),
-            Step("공유메뉴", f"'{MENU_PARENT}' 아래에 '{MENU_ITEM}'이 있음", self.open_menu),
+            Step("공유메뉴", f"우클릭 메뉴나 '{MENU_PARENT}' 아래에 '{MENU_ITEM}'이 있음", self.open_menu),
             Step("공유설정화면", "공유하지 않은 상태의 공유 설정 창이 열림", self.open_dialog),
             Step("공유이름", f"공유가 켜지고 공유 이름이 '{SHARE_NAME}'으로 입력됨", self.set_name),
             Step("공유대상선택", f"이름으로 검색해 {TARGET_IDS}가 추가됨", self.pick_target),
@@ -89,7 +97,7 @@ class ShareTest(FileMenuTest):
             Step("사용권한", "공유 대상마다 모든 권한이 허용으로 체크됨", self.set_permission),
             Step("공유적용", "확인 창에서 [예]를 누르면 오류 없이 창이 닫힘", self.apply),
             Step("아이콘확인", "공유 직후 폴더의 아이콘이 바뀜", self.check_icon),
-            Step("공유문서함", f"{SHARE_BOX}에 '{SHARE_NAME}' 폴더가 보임", self.open_share_box),
+            Step("공유문서함", f"{self.shared.parent}에 '{SHARE_NAME}' 폴더가 보임", self.open_share_box),
             Step("공유파일확인", "공유된 폴더 안에 테스트 문서 4개가 모두 있음", self.check_files),
             Step("아이콘재확인", "공유문서함을 연 뒤에는 공유한 폴더의 아이콘이 바뀌어 있음", self.recheck_icon),
         ]
@@ -117,12 +125,14 @@ class ShareTest(FileMenuTest):
                                           ("REQUESTER_ID", TARGETS[0][1]), ("APPROVER_ID", TARGETS[1][1])) if not value]
         if empty:
             raise StepFailed("설정 누락", f"config_local.py의 값이 비어 있음: {', '.join(empty)}")
+        if not NAMES_OK:
+            raise StepFailed("설정 오류", 'SHARE_SEARCH_NAMES에는 신청자와 승인권자의 이름 두 개를 적어야 함. '
+                             f'예: ["신청자", "승인권자"] (지금은 {NAMES!r})')
         if TARGETS[0][1].lower() == TARGETS[1][1].lower():
             raise StepFailed("설정 오류", f"REQUESTER_ID와 APPROVER_ID가 같은 계정임: {TARGETS[0][1]}")
-        if not explorer.on_cloudoc_drive(self.file):
-            raise StepFailed("테스트 경로 오류", f"SHARE_FOLDER는 Y: 또는 Z: 경로여야 함: {FOLDER}")
-        if not Path(self.shared.anchor).exists():
-            raise StepFailed("드라이브 없음", f"공유문서함 {self.shared.drive} 드라이브가 보이지 않음")
+        self.file = require_box(FOLDER, "SHARE_FOLDER")
+        require_box(SHARE_BOX, "SHARE_BOX", drives.SHARED)
+        self.shared = share_box(self.file) / SHARE_NAME
         created = []
         try:
             self.file.mkdir(parents=True, exist_ok=True)
@@ -133,7 +143,7 @@ class ShareTest(FileMenuTest):
                 raise StepFailed("다른 파일 있음", f"공유할 폴더에 테스트 문서가 아닌 항목이 있어 멈춤: {', '.join(others[:10])}")
             for name in test_data.FILE_NAMES:
                 if not (self.file / name).exists():     # 이미 있는 파일은 덮어쓰지 않는다.
-                    shutil.copyfile(Path(config.TEST_FOLDER) / name, self.file / name)
+                    shutil.copyfile(drives.resolve(config.TEST_FOLDER) / name, self.file / name)
                     created.append(name)
         except OSError as error:
             raise StepFailed("테스트 데이터 생성 실패", f"{self.file}에 준비하지 못함: {error}") from error
@@ -151,7 +161,7 @@ class ShareTest(FileMenuTest):
         return PASS, f"선택됨: {self.file}"
 
     def open_menu(self):
-        return PASS, self.open_submenu(MENU_PARENT, MENU_ITEM)
+        return PASS, self.open_menu_item(MENU_ITEM, MENU_PARENT)
 
     # --- 5. 공유 설정 창 ---
     def open_dialog(self):
@@ -435,7 +445,7 @@ class ShareTest(FileMenuTest):
     # --- 12~13. 공유문서함 ---
     def open_share_box(self):
         if not wait_until(self.shared.is_dir, SHARE_TIMEOUT, self.stop_event, 1):
-            names = [p.name for p in Path(SHARE_BOX).iterdir()] if Path(SHARE_BOX).is_dir() else []
+            names = [p.name for p in self.shared.parent.iterdir()] if self.shared.parent.is_dir() else []
             raise StepFailed("공유 폴더 없음", f"{SHARE_TIMEOUT}초 안에 {self.shared}가 보이지 않음. 폴더 목록: {', '.join(names) or '없음'}")
         if not self.show_in_explorer(self.shared, f"공유문서함({self.shared.drive})으로 이동하면 공유한 폴더가 보입니다."):
             return WARNING, f"공유된 폴더는 있지만 탐색기에서 선택하지 못함: {self.shared}"

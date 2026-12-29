@@ -9,11 +9,11 @@ import time
 from pathlib import Path
 
 import config
-from automation import clipboard, explorer, guide_shot, test_data, uia
+from automation import clipboard, drives, guide_shot, test_data, uia
 from automation.edge import Edge
 from automation.link_url import UrlError, extract_url, find_url_like, format_checks
 from automation.window_control import wait_until
-from tests.base import PASS, WARNING, Step, StepFailed
+from tests.base import PASS, WARNING, Step, StepFailed, require_box
 from tests.common import FileMenuTest
 
 TEST_NAME = "문서링크"
@@ -62,7 +62,7 @@ class LinkTest(FileMenuTest):
         self.url = ""
         self.edge = None
         self.download_folder = config.DOWNLOAD_FOLDER
-        self.folder = Path(self.download_folder)
+        self.folder = drives.resolve(self.download_folder)
         self.old_files = {}         # 다운로드 전 폴더 내용
         self.downloaded = None
         self.auth_button_id = None  # 암호 화면의 확인 버튼 (팝업의 확인과 구분)
@@ -71,7 +71,7 @@ class LinkTest(FileMenuTest):
         return [
             Step("테스트데이터", "테스트 폴더와 문서 4개가 준비됨", test_data.prepare),
             Step("파일선택", "탐색기에서 테스트 파일만 선택됨", self.select_file),
-            Step("링크공유메뉴", f"'{MENU_PARENT}' 아래에 '{self.menu_item}'가 있음", self.open_menu),
+            Step("링크공유메뉴", f"우클릭 메뉴나 '{MENU_PARENT}' 아래에 '{self.menu_item}'가 있음", self.open_menu),
             Step("문서링크화면", f"받는 사람 선택 화면에 '{self.recipient_name}'이 있음", self.open_window),
             Step("받는사람", f"'{self.recipient_name}'이 선택되고 파일 화면으로 넘어감", self.choose_recipient),
             Step("파일확인", "목록에 테스트 파일만 있고 인증 화면으로 넘어감", self.check_files),
@@ -86,7 +86,7 @@ class LinkTest(FileMenuTest):
 
     # --- 1~3. 메뉴 ---
     def open_menu(self):
-        return PASS, self.open_submenu(MENU_PARENT, self.menu_item)
+        return PASS, self.open_menu_item(self.menu_item, MENU_PARENT)
 
     # --- 4. 문서링크 창 ---
     def open_window(self):
@@ -262,9 +262,7 @@ class LinkTest(FileMenuTest):
     # --- 10. Edge 접속 ---
     def prepare_folder(self):
         """다운로드 폴더를 만든다. 이미 있으면 그대로 둔다."""
-        if not self.download_folder.strip() or not explorer.on_cloudoc_drive(self.folder):
-            raise StepFailed("다운로드 경로 미지정", f"{self.folder_setting}는 Y: 또는 Z: 경로여야 함: "
-                                             f"{self.download_folder or '(비어 있음)'}")
+        self.folder = require_box(self.download_folder, self.folder_setting)
         self.folder.mkdir(parents=True, exist_ok=True)
 
     def open_edge(self):

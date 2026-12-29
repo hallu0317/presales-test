@@ -7,8 +7,7 @@ import tempfile
 from pathlib import Path
 
 import config
-from automation.explorer import on_cloudoc_drive
-from tests.base import PASS, WARNING, Step, StepFailed
+from tests.base import PASS, WARNING, Step, StepFailed, require_box
 
 FILE_NAMES = ("테스트문서1.xlsx", "테스트문서2.pptx", "테스트문서3.docx", "테스트문서4.txt")
 
@@ -71,11 +70,7 @@ def create_file(path: Path) -> None:
 
 def prepare():
     """폴더와 파일 4개를 준비하고 (판정, 설명)을 돌려준다. 테스트 단계로도 사용한다."""
-    folder = Path(config.TEST_FOLDER)
-    if not config.TEST_FOLDER.strip() or not on_cloudoc_drive(folder):
-        raise StepFailed("테스트 경로 오류", f"TEST_FOLDER는 Y: 또는 Z: 경로여야 함: {config.TEST_FOLDER}")
-    if not Path(folder.anchor).exists():
-        raise StepFailed("드라이브 없음", f"{folder.drive} 드라이브가 보이지 않음. ClouDoc 로그인 상태를 확인하세요")
+    folder = require_box(config.TEST_FOLDER, "TEST_FOLDER")
     created, skipped = [], []
     (skipped if folder.is_dir() else created).append("폴더")
     folder.mkdir(parents=True, exist_ok=True)
