@@ -25,7 +25,8 @@ ID_APPROVER, ID_FILE_LIST, ID_SUBMIT = 9310, 9108, 1
 
 # config.py에 값이 없는 이전 설정 파일도 그대로 쓸 수 있게 기본값을 둔다.
 APPROVAL_METHOD = getattr(config, "APPROVAL_METHOD", "후결재")
-EXPORT_BOX = Path(getattr(config, "EXPORT_BOX", r"Z:\DOC_EXPORT"))
+# 반출함은 신청한 파일과 같은 드라이브에 생긴다. (Y:에서 신청하면 Y:\DOC_EXPORT)
+EXPORT_BOX = Path(getattr(config, "EXPORT_BOX", Path(config.TEST_FILE).drive + r"\DOC_EXPORT"))
 # 반출함 폴더 이름 형식. 예: 2026-12-28[17.28.56]
 FOLDER_PATTERN = re.compile(r"\d{4}-\d{2}-\d{2}\[\d{2}\.\d{2}\.\d{2}\]")
 CLOCK_TOLERANCE = timedelta(minutes=5)  # 서버와 PC의 시계 차이 허용 범위

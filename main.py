@@ -7,30 +7,44 @@ import warnings
 
 from PySide6.QtCore import QRect, Qt, QThread, Signal
 from PySide6.QtGui import QColor, QPixmap
-from PySide6.QtWidgets import (QApplication, QGroupBox, QHBoxLayout, QHeaderView, QLabel,
+from PySide6.QtWidgets import (QApplication, QGridLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel,
                                QMainWindow, QMessageBox, QPlainTextEdit, QProgressBar,
-                               QPushButton, QSplitter, QTableWidget, QTableWidgetItem,
+                               QPushButton, QScrollArea, QSplitter, QTableWidget, QTableWidgetItem,
                                QVBoxLayout, QWidget)
 
 import config
 from automation import test_data, ui_inspect
 from automation.recorder import SHOT_FOLDER
-from tests import environment_check, export_test, link_test, policy_test, share_test, web_link_test
+from tests import environment_check, export_test, link_test, policy_test, share_test, version_test, web_link_test
 from tests.base import FAIL, NOT_TESTED, PASS, WARNING, StepFailed, TestRun, summary_text
 
 STATUS_COLORS = {PASS: "#1b7f3b", FAIL: "#c62828", WARNING: "#b26a00", NOT_TESTED: "#6b7280"}
 
-# 아직 구현하지 않은 기능. 구현이 끝나면 여기서 빼고 실제 버튼으로 바꾼다.
-PLANNED_TESTS = [("전체 테스트 실행", "4단계")]
-PLANNED_REPORTS = [("Excel 보고서 생성", "5단계"), ("PDF 보고서 생성", "5단계"),
-                   ("과거 이력 조회", "5단계")]
-
+# 왼쪽 버튼의 카테고리. (버튼 이름, 실행할 함수 이름). 함수 이름이 없으면 아직 만들지 않은 기능이다.
+# 기능을 만들면 None을 함수 이름으로 바꾼다. "policy:"는 보안 정책 테스트에서 그 항목만 실행한다.
+CATEGORIES = [
+    ("준비", [("환경 점검", "start_environment_check"), ("테스트 데이터 생성", "start_test_data"),
+             ("UI 진단", "start_inspect")]),
+    ("Basic", [("문서링크", "start_link"), ("폴더 공유", "start_share"),
+               ("버전관리 (자동)", "start_version_auto"), ("현재 버전 저장", "start_version_manual")]),
+    ("DiskLock", [("문서반출", "start_export")]),
+    ("DiskLock Plus", [("화면캡처 금지", "policy:캡처금지"), ("클립보드 복사 제어", "policy:클립보드"),
+                       ("프린트 워터마크", "policy:워터마크"), ("인쇄 제어", "policy:인쇄제어"),
+                       ("인쇄 로그", None), ("스크린 워터마크", None)]),
+    ("PC로그", [("PC로그", None)]),
+    ("문서보안등급", [("문서보안등급", None)]),
+    ("대외용 웹링크", [("대외용 웹링크", "start_web_link")]),
+    ("외부DRM", [("외부DRM 반출", None)]),
+    ("전체 실행", [("보안 정책 전체 (9개)", "start_policy"), ("전체 테스트 실행", None)]),
+]
+PLANNED_REPORTS = ["Excel 보고서 생성", "PDF 보고서 생성", "과거 이력 조회"]
 
 class Worker(QThread):
     """테스트를 별도 스레드에서 실행해 화면이 멈추지 않게 한다."""
     log = Signal(str)
     step = Signal(int, int, str)
     result = Signal(object)
+    notice = Signal(str, bool)
     crashed = Signal(str)
 
     def __init__(self, test_name, steps, stop_on_fail, stop_event, watch):
@@ -38,7 +52,8 @@ class Worker(QThread):
         self.stop_event = stop_event
         self.test_run = TestRun(test_name, steps, stop_on_fail=stop_on_fail,
                                 stop_event=self.stop_event, watch=watch, on_log=self.log.emit,
-                                on_step=self.step.emit, on_result=self.result.emit)
+                                on_step=self.step.emit, on_result=self.result.emit,
+                                on_notice=self.notice.emit)
 
     def run(self):
         try:
@@ -60,52 +75,48 @@ class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("ClouDoc 테스트 자동화")
-        self.resize(1180, 760)
+        self.resize(1320, 860)
         self.worker = None
         self.preview = QPixmap()
         self.finish_event = None    # UI 진단에서 [기록 종료]를 누르면 켜진다.
         self.timeline = None        # 마지막 실행의 timeline.html
 
-        # --- 왼쪽: 실행 버튼 ---
-        self.check_button = QPushButton("환경 점검")
-        self.check_button.clicked.connect(self.start_environment_check)
-        self.inspect_button = QPushButton("UI 진단")
-        self.inspect_button.clicked.connect(self.start_inspect)
-        self.export_button = QPushButton("반출 신청")
-        self.export_button.clicked.connect(self.start_export)
-        self.data_button = QPushButton("테스트 데이터 생성")
-        self.data_button.clicked.connect(self.start_test_data)
-        self.link_button = QPushButton("문서링크")
-        self.link_button.clicked.connect(self.start_link)
-        self.web_link_button = QPushButton("대외용 웹링크")
-        self.web_link_button.clicked.connect(self.start_web_link)
-        self.share_button = QPushButton("폴더 공유")
-        self.share_button.clicked.connect(self.start_share)
-        self.policy_button = QPushButton("보안 정책 테스트")
-        self.policy_button.clicked.connect(self.start_policy)
-        self.start_buttons = [self.check_button, self.inspect_button, self.data_button,
-                              self.export_button, self.link_button, self.web_link_button,
-                              self.share_button, self.policy_button]
-        self.stop_button = QPushButton("중단")
-        self.stop_button.setEnabled(False)
-        self.stop_button.clicked.connect(self.stop_test)
-        run_box = self._button_box("테스트 실행", [*self.start_buttons,
-                                              *self._planned(PLANNED_TESTS),
-                                              self.stop_button])
+        # --- 왼쪽: 카테고리별 실행 버튼 ---
+        self.notice_box = None      # 기다리는 동안 띄우는 안내 팝업
+        self.start_buttons = []     # 테스트를 실행하는 동안 누를 수 없게 하는 버튼
+        self.buttons = {}           # 버튼 이름 → 버튼
+        category_layout = QVBoxLayout()
+        for title, items in CATEGORIES:
+            category_layout.addWidget(self._button_box(title, [self._test_button(*item) for item in items]))
 
         folder_button = QPushButton("증빙자료 폴더 열기")
         folder_button.clicked.connect(self.open_evidence)
         self.timeline_button = QPushButton("최근 타임라인 열기")
         self.timeline_button.setEnabled(False)
         self.timeline_button.clicked.connect(self.open_timeline)
-        report_box = self._button_box("결과 관리", [self.timeline_button, folder_button, *self._planned(PLANNED_REPORTS)])
+        category_layout.addWidget(self._button_box("결과 관리", [
+            self.timeline_button, folder_button, *[self._test_button(name, None) for name in PLANNED_REPORTS]]))
+        category_layout.addStretch()
+
+        # 버튼이 많아 화면이 낮은 PC에서도 보이도록 스크롤 영역에 넣고, [중단]은 항상 보이게 아래에 둔다.
+        categories = QWidget()
+        categories.setLayout(category_layout)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QScrollArea.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setWidget(categories)
+        self.stop_button = QPushButton("중단")
+        self.stop_button.setMinimumHeight(36)
+        self.stop_button.setEnabled(False)
+        self.stop_button.clicked.connect(self.stop_test)
 
         left = QWidget()
-        left.setFixedWidth(210)
+        left.setFixedWidth(340)
         left_layout = QVBoxLayout(left)
-        left_layout.addWidget(run_box)
-        left_layout.addWidget(report_box)
-        left_layout.addStretch()
+        left_layout.setContentsMargins(0, 0, 0, 0)
+        left_layout.addWidget(scroll, 1)
+        left_layout.addWidget(self.stop_button)
 
         # --- 오른쪽: 상태, 결과 표, 로그, 최근 캡처 ---
         self.status_label = QLabel("대기 중")
@@ -151,23 +162,31 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(root)
 
     # --- 화면 구성 도우미 ---
-    @staticmethod
-    def _planned(items):
-        buttons = []
-        for name, stage in items:
-            button = QPushButton(f"{name} ({stage})")
+    def _test_button(self, name, action):
+        """action이 없으면 누를 수 없는 버튼을 만든다."""
+        button = QPushButton(name)
+        self.buttons[name] = button
+        if action is None:
             button.setEnabled(False)
-            button.setToolTip(f"{stage}에서 구현 예정")
-            buttons.append(button)
-        return buttons
+            button.setToolTip("아직 만들지 않은 기능입니다.")
+            return button
+        if action.startswith("policy:"):
+            item = action.split(":")[1]
+            button.clicked.connect(lambda: self.start_policy(name, item))
+        else:
+            start = getattr(self, action)
+            button.clicked.connect(lambda: start())
+        self.start_buttons.append(button)
+        return button
 
     @staticmethod
     def _button_box(title, buttons):
         box = QGroupBox(title)
-        layout = QVBoxLayout(box)
-        for button in buttons:
-            button.setMinimumHeight(32)
-            layout.addWidget(button)
+        layout = QGridLayout(box)       # 한 줄에 두 개씩
+        for index, button in enumerate(buttons):
+            button.setMinimumHeight(30)
+            alone = index == len(buttons) - 1 and index % 2 == 0    # 마지막에 하나만 남으면 두 칸을 쓴다.
+            layout.addWidget(button, index // 2, index % 2, 1, 2 if alone else 1)
         return box
 
     @staticmethod
@@ -230,16 +249,31 @@ class MainWindow(QMainWindow):
             f"공유 대상: {' > '.join([*share_test.DEPARTMENTS, share_test.TARGET])}\n사용 권한: 모든 권한 허용",
             "이미 공유된 폴더이면 바꾸지 않고 멈춥니다.", f"폴더: {share_test.FOLDER or '(미입력)'}")
 
-    def start_policy(self):
+    def start_version_auto(self):
+        minutes = version_test.WAIT_MINUTES
+        self.confirm_and_start(
+            version_test.AUTO, f"테스트 파일을 Excel로 수정하고, 약 {minutes}분 뒤 자동으로 생긴 버전을 확인해 복원합니다.",
+            f"걸리는 시간: 약 {minutes + 2}분 (늦게 반영되면 {version_test.EXTRA_MINUTES}분까지 더 기다림)",
+            "기다리는 동안에는 안내 팝업이 뜨며, 그때는 PC를 사용해도 됩니다.\n복원된 파일은 같은 폴더에 남습니다.",
+            f"파일: {version_test.FILE}")
+
+    def start_version_manual(self):
+        self.confirm_and_start(
+            version_test.MANUAL, "테스트 파일을 Excel로 수정하고 현재 버전을 저장한 뒤, 그 버전을 복원하고 삭제합니다.",
+            "삭제하는 것은 이번에 저장한 버전 하나이며, 이전 버전은 지우지 않습니다.",
+            "복원된 파일은 같은 폴더에 남습니다.", f"파일: {version_test.FILE}")
+
+    def start_policy(self, title=policy_test.TEST_NAME, item=""):
+        """보안 정책 테스트를 실행한다. item이 있으면 그 항목 하나만 실행한다."""
         try:
-            plan = policy_test.load_plan()
+            plan = policy_test.load_plan(item)
         except StepFailed as error:
-            QMessageBox.warning(self, policy_test.TEST_NAME, str(error))
+            QMessageBox.warning(self, title, str(error))
             return
         other = ("" if plan["login"].lower() == config.REQUESTER_ID.lower()
                  else f"\n주의: config.py의 신청자({config.REQUESTER_ID or '미입력'})와 다릅니다.")
         answer = QMessageBox.warning(
-            self, policy_test.TEST_NAME,
+            self, title,
             f"{plan['login']} 계정에 걸린 정책이 동작하는지 확인합니다. 정책은 바꾸지 않습니다.{other}\n\n"
             f"서버: {plan['server_url']}\n시험 폴더: {plan['area']['box']} › {plan['area']['folder']}\n"
             f"테스트: {len(plan['items'])}개\n\n"
@@ -249,9 +283,9 @@ class MainWindow(QMainWindow):
             QMessageBox.StandardButton.Cancel)
         if answer == QMessageBox.StandardButton.Ok:
             stop_event = threading.Event()
-            steps = policy_test.build_steps(stop_event, lambda: self.worker.test_run)
+            steps = policy_test.build_steps(stop_event, lambda: self.worker.test_run, item)
             # 항목끼리 독립적이라 하나가 실패해도 계속한다. 화면 감시는 캡처금지 판정을 흐릴 수 있어 끈다.
-            self.start_test(policy_test.TEST_NAME, steps, stop_on_fail=False, stop_event=stop_event)
+            self.start_test(title, steps, stop_on_fail=False, stop_event=stop_event)
 
     def confirm_and_start(self, module, effect, details, note, target=""):
         """서버에 영향을 주는 테스트는 내용을 보여 주고 확인을 받은 뒤 시작한다."""
@@ -283,6 +317,7 @@ class MainWindow(QMainWindow):
         self.worker.step.connect(self.show_step)
         self.worker.result.connect(self.add_result)
         self.worker.crashed.connect(self.show_crash)
+        self.worker.notice.connect(self.show_notice)
         self.worker.finished.connect(self.test_finished)
         self.worker.start()
 
@@ -318,6 +353,22 @@ class MainWindow(QMainWindow):
         self.progress.setValue(row + 1)
         if result.screenshot:
             self.show_capture(result.screenshot)
+
+    def show_notice(self, text, popup):
+        """테스트가 오래 기다릴 때의 안내 팝업. text가 비면 닫고, popup이면 닫혀 있어도 새로 띄운다."""
+        if not text:
+            if self.notice_box is not None:
+                self.notice_box.close()
+                self.notice_box = None
+            return
+        if popup and (self.notice_box is None or not self.notice_box.isVisible()):
+            self.notice_box = QMessageBox(QMessageBox.Icon.Information, self.worker.test_run.test_name, text,
+                                          QMessageBox.StandardButton.Ok, self)
+            self.notice_box.setWindowModality(Qt.WindowModality.NonModal)      # 떠 있어도 [중단]을 누를 수 있다.
+            self.notice_box.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint)
+            self.notice_box.show()
+        elif self.notice_box is not None:
+            self.notice_box.setText(text)
 
     def show_crash(self, details):
         self.log_view.appendPlainText(details)

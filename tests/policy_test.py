@@ -36,8 +36,13 @@ ITEMS = [
 ]
 
 
-def load_plan() -> dict:
-    """plan.json을 읽어 이 프로그램이 맡은 9개만 남긴다."""
+def selected(item: str = "") -> list[tuple]:
+    """실행할 항목. item(단계 이름)이 없으면 9개 모두."""
+    return [entry for entry in ITEMS if item in ("", entry[1])]
+
+
+def load_plan(item: str = "") -> dict:
+    """plan.json을 읽어 이 프로그램이 실행할 항목만 남긴다."""
     if not PLAN_FILE.is_file():
         raise StepFailed("plan.json 없음", f"프리세일즈 도구에서 만든 plan.json을 이 위치에 넣으세요: {PLAN_FILE}")
     try:
@@ -48,9 +53,9 @@ def load_plan() -> dict:
         raise StepFailed("plan.json 오류", f"plan.json을 읽을 수 없음: {error}") from error
     if missing:
         raise StepFailed("plan.json 오류", f"plan.json에 빠진 값: {', '.join(missing)}")
-    plan["items"] = [known[number] for number, _name, _expected in ITEMS if number in known]
+    plan["items"] = [known[number] for number, _name, _expected in selected(item) if number in known]
     if not plan["items"]:
-        raise StepFailed("plan.json 오류", "plan.json에 이 프로그램이 실행할 테스트가 없음")
+        raise StepFailed("plan.json 오류", f"plan.json에 {item or '이 프로그램이 실행할'} 테스트가 없음")
     return plan
 
 
@@ -70,7 +75,8 @@ def judge(item: dict) -> tuple:
 
 
 class PolicyTest:
-    def __init__(self, stop_event, get_run):
+    def __init__(self, stop_event, get_run, only=""):
+        self.only = only                # 하나만 실행할 때의 단계 이름
         self.stop_event, self.get_run = stop_event, get_run
         self.plan = {}
         self.process = None
@@ -85,7 +91,7 @@ class PolicyTest:
 
     def steps(self) -> list[Step]:
         return [Step("준비", "plan.json을 읽고 로그인, 서버, 시험 폴더를 확인함", self.prepare),
-                *[Step(name, expected, lambda number=number: self.item(number)) for number, name, expected in ITEMS],
+                *[Step(name, expected, lambda number=number: self.item(number)) for number, name, expected in selected(self.only)],
                 Step("결과파일", "프리세일즈 도구로 가져갈 결과 zip이 저장됨", self.finish)]
 
     # --- 엔진 실행 ---
@@ -170,7 +176,7 @@ class PolicyTest:
 
     # --- 단계 ---
     def prepare(self):
-        self.plan = load_plan()
+        self.plan = load_plan(self.only)
         self.start()
         self.recorder.external = True   # 엔진이 도는 동안에는 이쪽에서 화면을 캡처하지 않는다
         started = self.wait(lambda: any(line.startswith("진행: 1/") for line in self.lines))
@@ -217,5 +223,5 @@ class PolicyTest:
         return PASS, f"프리세일즈 도구의 '4 테스트 결과'에서 가져올 파일: {target}"
 
 
-def build_steps(stop_event, get_run) -> list[Step]:
-    return PolicyTest(stop_event, get_run).steps()
+def build_steps(stop_event, get_run, item="") -> list[Step]:
+    return PolicyTest(stop_event, get_run, item).steps()
