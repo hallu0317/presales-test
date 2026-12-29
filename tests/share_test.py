@@ -21,14 +21,14 @@ MENU_PARENT, MENU_ITEM = "공유", "공유 설정"
 PICKER_TITLE = "부서(그룹) 및 사용자 선택"
 WINDOW_PROCESS = "explorer.exe"     # 공유 창은 탐색기 안에서 열린다.
 
-# config.py에 아래 이름이 없으면 오른쪽의 기본값을 쓴다. (이전 config.py도 그대로 사용할 수 있다)
-FOLDER = getattr(config, "SHARE_FOLDER", r"부서문서함\자동화도구테스트\공유폴더")
-SHARE_NAME = getattr(config, "SHARE_NAME", "공유폴더테스트")
+FOLDER, SHARE_NAME, SHARE_BOX = config.SHARE_FOLDER, config.SHARE_NAME, config.SHARE_BOX
 # 공유할 계정: (검색할 이름, 계정 ID). 검색 창은 이름으로만 찾으므로, 결과의 계정 ID는 맞는 계정인지 확인하는 데 쓴다.
-TARGETS = list(zip(getattr(config, "SHARE_SEARCH_NAMES", ["신청자", "승인권자"]),
-                   (config.REQUESTER_ID.strip(), config.APPROVER_ID.strip()), strict=True))
+# 이름을 잘못 적어도 프로그램은 켜지도록 여기서는 멈추지 않고, 테스트의 '공유폴더준비' 단계에서 확인한다.
+NAMES = config.SHARE_SEARCH_NAMES
+NAMES_OK = isinstance(NAMES, (list, tuple)) and len(NAMES) == 2 and all(isinstance(n, str) and n.strip() for n in NAMES)
+TARGETS = list(zip([n.strip() for n in NAMES] if NAMES_OK else ["이름 오류", "이름 오류"],
+                   (config.REQUESTER_ID.strip(), config.APPROVER_ID.strip())))
 TARGET_IDS = ", ".join(f"{name}({account})" for name, account in TARGETS)
-SHARE_BOX = getattr(config, "SHARE_BOX", r"공유문서함\부서문서함")
 
 # '<폴더> 속성' 창의 컨트롤 번호
 ID_SHARE, ID_NAME, ID_TARGETS, ID_ADD, ID_FULL = 9005, 9006, 9007, 9019, 9165
@@ -89,7 +89,7 @@ class ShareTest(FileMenuTest):
             Step("테스트데이터", "테스트 폴더와 문서 4개가 준비됨", test_data.prepare),
             Step("공유폴더준비", "공유할 폴더에 테스트 문서 4개만 있음", self.prepare_folder),
             Step("폴더선택", "탐색기에서 공유할 폴더만 선택됨", self.select_file),
-            Step("공유메뉴", f"'{MENU_PARENT}' 아래에 '{MENU_ITEM}'이 있음", self.open_menu),
+            Step("공유메뉴", f"우클릭 메뉴나 '{MENU_PARENT}' 아래에 '{MENU_ITEM}'이 있음", self.open_menu),
             Step("공유설정화면", "공유하지 않은 상태의 공유 설정 창이 열림", self.open_dialog),
             Step("공유이름", f"공유가 켜지고 공유 이름이 '{SHARE_NAME}'으로 입력됨", self.set_name),
             Step("공유대상선택", f"이름으로 검색해 {TARGET_IDS}가 추가됨", self.pick_target),
@@ -125,6 +125,9 @@ class ShareTest(FileMenuTest):
                                           ("REQUESTER_ID", TARGETS[0][1]), ("APPROVER_ID", TARGETS[1][1])) if not value]
         if empty:
             raise StepFailed("설정 누락", f"config_local.py의 값이 비어 있음: {', '.join(empty)}")
+        if not NAMES_OK:
+            raise StepFailed("설정 오류", 'SHARE_SEARCH_NAMES에는 신청자와 승인권자의 이름 두 개를 적어야 함. '
+                             f'예: ["신청자", "승인권자"] (지금은 {NAMES!r})')
         if TARGETS[0][1].lower() == TARGETS[1][1].lower():
             raise StepFailed("설정 오류", f"REQUESTER_ID와 APPROVER_ID가 같은 계정임: {TARGETS[0][1]}")
         self.file = require_box(FOLDER, "SHARE_FOLDER")
@@ -158,7 +161,7 @@ class ShareTest(FileMenuTest):
         return PASS, f"선택됨: {self.file}"
 
     def open_menu(self):
-        return PASS, self.open_submenu(MENU_PARENT, MENU_ITEM)
+        return PASS, self.open_menu_item(MENU_ITEM, MENU_PARENT)
 
     # --- 5. 공유 설정 창 ---
     def open_dialog(self):

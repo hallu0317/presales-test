@@ -71,7 +71,7 @@ class LinkTest(FileMenuTest):
         return [
             Step("테스트데이터", "테스트 폴더와 문서 4개가 준비됨", test_data.prepare),
             Step("파일선택", "탐색기에서 테스트 파일만 선택됨", self.select_file),
-            Step("링크공유메뉴", f"'{MENU_PARENT}' 아래에 '{self.menu_item}'가 있음", self.open_menu),
+            Step("링크공유메뉴", f"우클릭 메뉴나 '{MENU_PARENT}' 아래에 '{self.menu_item}'가 있음", self.open_menu),
             Step("문서링크화면", f"받는 사람 선택 화면에 '{self.recipient_name}'이 있음", self.open_window),
             Step("받는사람", f"'{self.recipient_name}'이 선택되고 파일 화면으로 넘어감", self.choose_recipient),
             Step("파일확인", "목록에 테스트 파일만 있고 인증 화면으로 넘어감", self.check_files),
@@ -86,7 +86,7 @@ class LinkTest(FileMenuTest):
 
     # --- 1~3. 메뉴 ---
     def open_menu(self):
-        return PASS, self.open_submenu(MENU_PARENT, self.menu_item)
+        return PASS, self.open_menu_item(self.menu_item, MENU_PARENT)
 
     # --- 4. 문서링크 창 ---
     def open_window(self):

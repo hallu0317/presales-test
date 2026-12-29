@@ -75,9 +75,7 @@ class ExportTest(FileMenuTest):
         return super().select_file()
 
     def open_menu(self):
-        message = self.open_context_menu(MENU_NAME)
-        self.shoot_menu(MENU_NAME)
-        return PASS, message
+        return PASS, self.open_menu_item(MENU_NAME)
 
     # --- 3. 신청 대화상자 ---
     def open_dialog(self):

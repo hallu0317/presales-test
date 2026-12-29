@@ -151,8 +151,15 @@ def menu_items() -> list:
     return items
 
 
-def menu_names() -> str:
-    return ", ".join(uia.name_of(i) for i in menu_items()) or "없음"
+def menu_names() -> list[str]:
+    return [name for name in map(uia.name_of, menu_items()) if name]
+
+
+def named(items_or_names, label: str) -> list:
+    """이름 전체가 label과 일치하는 메뉴 항목(또는 이름)들. 단축키 표시와 띄어쓰기 차이는 무시한다."""
+    pattern = uia.label_pattern(label)
+    return [i for i in items_or_names
+            if pattern.fullmatch(uia.normalize(i if isinstance(i, str) else uia.name_of(i)))]
 
 
 def find_menu_item(label: str):
@@ -161,5 +168,22 @@ def find_menu_item(label: str):
     '반출 신청'은 '반출 신청(X)...'과 일치하지만 '외부DRM 반출 신청(D)...'과는 일치하지 않는다.
     '문서링크 복사'도 '보안 문서링크 복사(O)...'와 일치하지 않는다.
     """
-    return uia.only([i for i in menu_items()
-                     if uia.label_pattern(label).fullmatch(uia.normalize(uia.name_of(i))) and i.is_enabled()])
+    return uia.only([i for i in named(menu_items(), label) if i.is_enabled()])
+
+
+def has_submenu(item) -> bool:
+    """누르면 하위 메뉴가 펼쳐지는 항목인지 확인한다. 이름만 같은 다른 기능을 실행하지 않기 위해서다."""
+    try:
+        return item.iface_expand_collapse is not None
+    except Exception:       # 하위 메뉴가 없는 항목은 펼치기 기능이 없다는 오류가 난다.
+        return False
+
+
+def close_menu() -> None:
+    """열려 있는 우클릭 메뉴를 Esc로 닫는다. 하위 메뉴가 있으면 한 단계씩 닫힌다."""
+    from pywinauto.keyboard import send_keys
+    for _ in range(4):
+        if not any(w["class"] == MENU_CLASS for w in visible_windows()):
+            return
+        send_keys("{ESC}")
+        time.sleep(0.3)

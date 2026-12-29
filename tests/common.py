@@ -6,9 +6,16 @@ import config
 from automation import drives, explorer, guide_shot
 from automation.ui_inspect import MENU_CLASS, read_tree, visible_windows
 from automation.window_control import DIALOG_CLASS, wait_until
-from tests.base import PASS, StepFailed, require_box
+from tests.base import PASS, FeatureMissing, StepFailed, require_box
 
 TIMEOUT = 20            # 화면이 뜨기를 기다리는 최대 시간(초). 뜨면 바로 다음으로 넘어간다.
+MENU_SETTLE = 1         # 메뉴의 항목이 이 시간(초) 동안 그대로이면 다 그려진 것으로 본다.
+
+# 찾는 항목이 들어 있을 수 있는 ClouDoc의 하위 메뉴
+MENU_GROUPS = ("링크 공유", "파일 관리", "폴더 관리", "공유")
+# ClouDoc이 추가하는 메뉴의 이름. 하나라도 있으면 ClouDoc 메뉴 자체는 정상이다. ('공유'는 Windows에도 있어 뺀다)
+CLOUDOC_MENUS = ("반출 신청", "외부DRM 반출 신청", "링크 공유", "문서링크 복사", "대외용 웹링크 복사", "파일 관리", "폴더 관리",
+                 "버전 관리", "현재 버전 저장", "대용량 서버 작업", "게스트 관리", "파일 검색", "UNC 복사")
 
 
 class FileMenuTest:
@@ -44,25 +51,83 @@ class FileMenuTest:
             raise StepFailed("파일 선택 실패", f"탐색기에서 선택되지 않음: {self.file}")
         guide_shot.resize(self.explorer_window)     # 메뉴까지 한눈에 보이는 크기로 맞춘다.
 
-    def open_context_menu(self, label: str) -> str:
-        """우클릭 메뉴를 열어 label 항목이 있는지 확인한다."""
+    def wait_menu(self, *labels: str, known=(), timeout=None) -> bool:
+        """labels 중 하나가 보이거나, 메뉴가 다 그려질 때까지 기다린다. known: 새 메뉴로 보지 않을 이전의 항목들."""
+        last, since = None, 0.0
+
+        def ready():
+            nonlocal last, since
+            if any(explorer.find_menu_item(label) for label in labels):
+                return True
+            names = explorer.menu_names()
+            if names != last:
+                last, since = names, time.monotonic()
+            return bool(names) and names not in known and time.monotonic() - since >= MENU_SETTLE
+
+        return bool(self.wait(ready, timeout))
+
+    def open_menu_item(self, label: str, parent: str = "", shoot: bool = True) -> str:
+        """우클릭 메뉴를 열어 label 항목을 찾는다. 찾으면 누를 수 있게 메뉴를 연 채로 둔다.
+
+        클라이언트 버전과 켜진 모듈에 따라 위치가 다르므로 첫 메뉴, parent 안, 나머지 ClouDoc 메뉴 안의 순서로 찾는다.
+        """
         with self.recorder.action("우클릭", self.file.name):
             clicked = explorer.right_click_selected(self.explorer_window, self.file, 5, self.stop_event)
-        if not self.wait(lambda: explorer.find_menu_item(label)):
-            # 원인 분석용으로 탐색기 화면 구조를 남긴다.
+        self.wait_menu(label, *([parent] if parent else []))
+        top = explorer.menu_names()
+        if not top:
+            raise StepFailed("메뉴 열기 실패", f"우클릭했지만 메뉴가 열리지 않음: {self.file}")
+        seen, path = list(top), [label]
+        if not self.menu_ready(label):
+            for group in dict.fromkeys([parent, *MENU_GROUPS] if parent else MENU_GROUPS):
+                item = explorer.find_menu_item(group)
+                if not item or not explorer.has_submenu(item):
+                    continue
+                before = explorer.menu_names()
+                self.click_menu(group)
+                self.wait_menu(label, known=(top, before), timeout=10)
+                seen += [name for name in explorer.menu_names() if name not in seen]
+                if self.menu_ready(label):
+                    path = [group, label]
+                    break
+            else:
+                self.menu_missing(label, seen)
+        if shoot:
+            self.shoot_menu(*path)
+        where = " → ".join(f"'{name}'" for name in path)
+        note = "" if not parent or path[0] == parent else f" ('{parent}' 안이 아닌 곳에서 찾음)"
+        return f"{where} 메뉴 확인{note}" + ("" if clicked else " (키보드로 메뉴를 엶)")
+
+    def menu_ready(self, label: str) -> bool:
+        """label을 누를 수 있으면 True, 없으면 False. 있지만 누를 수 없으면 이유를 남기고 멈춘다."""
+        if explorer.find_menu_item(label):
+            return True
+        found = explorer.named(explorer.menu_items(), label)
+        if not found:
+            return False
+        self.shoot_missing(f"'{label}' 메뉴를 누를 수 없습니다.")
+        if len(found) > 1:
+            raise StepFailed("메뉴 중복", f"이름이 '{label}'인 메뉴가 {len(found)}개라 누르지 않음")
+        raise FeatureMissing("메뉴 비활성", f"'{label}' 메뉴가 회색으로 표시되어 누를 수 없음. 계정 권한과 서버 정책을 확인하세요")
+
+    def menu_missing(self, label: str, seen: list[str]) -> None:
+        """찾는 메뉴가 없을 때의 판정. ClouDoc 메뉴가 전혀 없는 것과 이 기능만 없는 것을 구분한다."""
+        cloudoc = [name for name in seen if any(explorer.named([name], known) for known in CLOUDOC_MENUS)]
+        if not cloudoc:     # 원인 분석용으로 탐색기 화면 구조를 남긴다.
             lines, _ = read_tree(self.explorer_window, time.monotonic() + 15)
             (self.recorder.folder / "explorer_tree.txt").write_text("\n".join(lines), encoding="utf-8")
-            raise StepFailed("메뉴 없음", f"'{label}' 메뉴를 찾지 못함. 표시된 메뉴: {explorer.menu_names()}")
-        return f"'{label}' 메뉴 확인" + ("" if clicked else " (키보드로 메뉴를 엶)")
+        self.shoot_missing(f"우클릭 메뉴에 '{label}'이(가) 없습니다.")
+        if not cloudoc:
+            raise StepFailed("ClouDoc 메뉴 없음", "우클릭 메뉴에 ClouDoc 항목이 하나도 없음. ClouDoc 로그인 상태와 파일 위치를 "
+                             f"확인하세요. 표시된 메뉴: {', '.join(seen) or '없음'}")
+        raise FeatureMissing("메뉴 없음", f"다른 ClouDoc 메뉴는 있지만 '{label}'만 없음. 모듈이나 권한이 꺼진 환경이면 정상이고, "
+                             f"켜져 있어야 하는 환경이면 제품 오류일 수 있음. 표시된 메뉴: {', '.join(seen)}")
 
-    def open_submenu(self, parent: str, label: str) -> str:
-        """우클릭 메뉴에서 parent를 펼쳐 label 항목이 있는지 확인하고 캡처한다."""
-        self.open_context_menu(parent)
-        self.click_menu(parent)
-        if not self.wait(lambda: explorer.find_menu_item(label), 10):
-            raise StepFailed("메뉴 없음", f"'{label}' 메뉴를 찾지 못함. 표시된 메뉴: {explorer.menu_names()}")
-        self.shoot_menu(parent, label)
-        return f"'{parent}' → '{label}' 메뉴 확인"
+    def shoot_missing(self, caption: str) -> None:
+        """열려 있는 메뉴를 증빙으로 캡처하고 닫는다."""
+        self.recorder.guide(caption, lambda: {
+            "areas": [guide_shot.window_rect(self.explorer_window), *guide_shot.menu_rects()]})
+        explorer.close_menu()
 
     def click_menu(self, label: str) -> None:
         item = explorer.find_menu_item(label)

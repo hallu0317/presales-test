@@ -49,6 +49,14 @@ def require_box(spec, setting: str, boxes=drives.WORK) -> Path:
     return path
 
 
+class FeatureMissing(Exception):
+    """이 환경에 기능이 보이지 않음. 모듈이나 권한이 꺼진 것일 수 있어 FAIL이 아니라 WARNING으로 남기고 멈춘다."""
+
+    def __init__(self, cause: str, message: str):
+        super().__init__(message)
+        self.cause = cause
+
+
 @dataclass
 class Step:
     """실행할 단계 하나."""
@@ -98,6 +106,7 @@ class TestRun:
         self.recorder = Recorder(self.folder, test_name, self.log)
         self.watch = watch
         self.watcher = None
+        self.missing = False    # 이 환경에 없는 기능이라 나머지 단계를 실행하지 않음
         self.cleanup = None     # 중단하거나 끝났을 때 한 번 부르는 함수 (따로 실행한 프로그램 정리)
         self.log_lock = threading.Lock()  # 화면 감시 스레드도 같은 로그에 쓴다.
 
@@ -143,6 +152,8 @@ class TestRun:
                 result = self._run_step(number, step)
                 if result.status == FAIL and self.stop_on_fail:
                     skip_reason = f"앞 단계 실패로 미실행 ({step.name})"
+                elif self.missing:
+                    skip_reason = f"이 환경에 기능이 보이지 않아 미실행 ({step.name})"
             self.results.append(result)
             cause = f"[{result.cause}] " if result.cause else ""
             self.log(f"{result.status:<10} {step.name} - {cause}{result.actual}")
@@ -162,6 +173,9 @@ class TestRun:
             result.actual = "사용자가 중단함"  # 판정은 기본값인 NOT_TESTED로 남는다.
         except StepFailed as error:
             result.status, result.cause, result.actual = FAIL, error.cause, str(error)
+        except FeatureMissing as error:
+            result.status, result.cause, result.actual = WARNING, error.cause, str(error)
+            self.missing = True
         except Exception as error:  # 어떤 오류든 FAIL로 남기고 프로그램은 계속 살아 있게 한다.
             result.status, result.cause = FAIL, "예상하지 못한 오류"
             result.actual = "실행 중 오류 발생"

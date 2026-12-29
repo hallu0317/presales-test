@@ -50,7 +50,7 @@ class WebLinkTest(LinkTest):
             Step("테스트데이터", "테스트 폴더와 문서 4개가 준비됨", test_data.prepare),
             Step("저장폴더", f"다운로드할 폴더가 준비됨: {FOLDER}", self.check_settings),
             Step("파일선택", "탐색기에서 테스트 파일만 선택됨", self.select_file),
-            Step("링크공유메뉴", f"'{MENU_PARENT}' 아래에 '{self.menu_item}'가 있음", self.open_menu),
+            Step("링크공유메뉴", f"우클릭 메뉴나 '{MENU_PARENT}' 아래에 '{self.menu_item}'가 있음", self.open_menu),
             Step("웹링크화면", f"받는 사람 선택 화면에 '{RECIPIENT}'이 있음", self.open_window),
             Step("받는사람", f"'{RECIPIENT}'이 선택되고 파일 화면으로 넘어감", self.choose_recipient),
             Step("파일확인", "목록에 테스트 파일만 있고 인증 화면으로 넘어감", self.check_files),

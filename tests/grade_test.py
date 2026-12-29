@@ -69,7 +69,7 @@ class GradeTest(FileMenuTest):
         steps = [Step("등급파일준비", f"문서보안등급 폴더에 {', '.join(FILE_NAMES)}가 있음", self.prepare_files)]
         for name, grade in GRADED:
             steps += [
-                Step(f"메뉴_{grade}", f"{name}의 '{MENU_PARENT}' 아래에 '{MENU_ITEM}'이 있음", lambda n=name: self.open_menu(n)),
+                Step(f"메뉴_{grade}", f"{name}의 우클릭 메뉴나 '{MENU_PARENT}' 아래에 '{MENU_ITEM}'이 있음", lambda n=name: self.open_menu(n)),
                 Step(f"지정_{grade}", f"변경 후 보안등급을 {grade}으로 적용하면 오류 없이 창이 닫힘", lambda g=grade: self.set_grade(g)),
                 Step(f"아이콘_{grade}", "파일 아이콘이 저절로 또는 새로 고침 한 번으로 바뀜", lambda g=grade: self.check_icon(g)),
             ]
@@ -185,10 +185,7 @@ class GradeTest(FileMenuTest):
     def open_menu(self, name: str):
         self.file = self.folder / name
         self.select_item()
-        self.open_context_menu(MENU_PARENT)
-        self.click_menu(MENU_PARENT)
-        if not self.wait(lambda: explorer.find_menu_item(MENU_ITEM), 10):
-            raise StepFailed("메뉴 없음", f"'{MENU_ITEM}' 메뉴를 찾지 못함. 표시된 메뉴: {explorer.menu_names()}")
+        self.open_menu_item(MENU_ITEM, MENU_PARENT, shoot=False)
         self.open_window()
         current, note = self.grades()[0], ""
         if current != NO_GRADE:     # 다시 실행한 경우: 등급을 없앤 뒤 처음부터 지정해야 결과를 확인할 수 있다.
@@ -205,7 +202,7 @@ class GradeTest(FileMenuTest):
         time.sleep(1.5)
         self.select_item()
         self.old_icon = self.read_icon()
-        result = self.open_submenu(MENU_PARENT, MENU_ITEM)
+        result = self.open_menu_item(MENU_ITEM, MENU_PARENT)
         return PASS, result + note
 
     def set_grade(self, grade: str):
