@@ -8,7 +8,7 @@ import warnings
 
 from PySide6.QtCore import QRect, Qt, QThread, Signal
 from PySide6.QtGui import QColor, QPixmap
-from PySide6.QtWidgets import (QApplication, QDialog, QGridLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel,
+from PySide6.QtWidgets import (QApplication, QCheckBox, QDialog, QGridLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel,
                                QMainWindow, QMessageBox, QPlainTextEdit, QProgressBar,
                                QPushButton, QScrollArea, QSplitter, QTableWidget, QTableWidgetItem,
                                QVBoxLayout, QWidget)
@@ -17,7 +17,8 @@ import config
 from automation import clipboard, drives, ui_inspect
 from automation.recorder import SHOT_FOLDER
 from automation.screenshot import safe_name
-from tests import environment_check, export_test, grade_test, link_test, policy_test, share_test, version_test, web_link_test
+from tests import (batch, environment_check, export_test, grade_test, link_test, policy_test, share_test, version_test,
+                   web_link_test)
 from tests.base import FAIL, NOT_TESTED, PASS, WARNING, StepFailed, TestRun, detail_text, summary_text
 
 STATUS_COLORS = {PASS: "#1b7f3b", FAIL: "#c62828", WARNING: "#b26a00", NOT_TESTED: "#6b7280"}
@@ -26,8 +27,9 @@ STATUS_COLORS = {PASS: "#1b7f3b", FAIL: "#c62828", WARNING: "#b26a00", NOT_TESTE
 # 기능을 만들면 None을 함수 이름으로 바꾼다. "policy:"는 보안 정책 테스트에서 그 항목만 실행한다.
 CATEGORIES = [
     ("준비", [("환경 점검", "start_environment_check"), ("기능 모니터링", "start_inspect")]),
-    ("Basic", [("문서링크", "start_link"), ("폴더 공유", "start_share"),
-               ("버전관리 (자동)", "start_version_auto"), ("현재 버전 저장", "start_version_manual")]),
+    ("일반 모듈 관리", [("문서링크", "start_link"), ("폴더 공유", "start_share"),
+                  ("버전관리 (자동)", "start_version_auto"), ("현재 버전 저장", "start_version_manual"),
+                  ("개인정보보호", None)]),
     ("DiskLock", [("문서반출", "start_export")]),
     ("DiskLock Plus", [("화면캡처 금지", "policy:캡처금지"), ("클립보드 복사 제어", "policy:클립보드"),
                        ("프린트 워터마크", "policy:워터마크"), ("인쇄 제어", "policy:인쇄제어"),
@@ -36,26 +38,67 @@ CATEGORIES = [
     ("문서보안등급", [("문서보안등급", "start_grade")]),
     ("대외용 웹링크", [("대외용 웹링크", "start_web_link")]),
     ("외부DRM", [("외부DRM 반출", None)]),
-    ("전체 실행", [("보안 정책 전체 (9개)", "start_policy"), ("전체 테스트 실행", None)]),
+    ("백업모듈관리", [("PC백업", None), ("프로젝트버전관리", None)]),
+    ("전체 실행", [("보안 정책 전체 (9개)", "start_policy"), ("테스트 선택실행", "start_batch")]),
 ]
-PLANNED_REPORTS = ["Excel 보고서 생성", "PDF 보고서 생성", "과거 이력 조회"]
+HALF_WIDTH = [("PC로그", "문서보안등급"), ("대외용 웹링크", "외부DRM")]      # 한 줄에 나란히 놓는 카테고리
+PLANNED_REPORTS = ["Excel 보고서 생성", "PDF 보고서 생성"]
 ACTUAL_COLUMN = 3       # 결과 표에서 누르면 전체 내용이 열리는 칸
 
+# 테스트 선택실행의 목록에 넣지 않는 버튼. 기능 모니터링은 사람이 직접 화면을 넘겨야 한다.
+NOT_IN_BATCH = ("start_inspect", "start_batch")
+POLICY_ALL = "보안 정책 전체 (9개)"
+
+
+def module_item(name, module, **options):
+    return batch.Item(name, module.TEST_NAME, module.build_steps, **options)
+
+
+def batch_item(name, action):
+    """버튼에 해당하는 선택실행 항목과, 고르기 전에 알아야 할 내용."""
+    if action == "start_policy" or action.startswith("policy:"):
+        only = action.partition(":")[2]
+        return batch.Item(name, name if only else policy_test.TEST_NAME,
+                          lambda stop, get_run: policy_test.build_steps(stop, get_run, only),
+                          stop_on_fail=False, watch=""), "정책은 바꾸지 않음. 열려 있는 문서를 모두 닫아야 함"
+    return {
+        "start_environment_check": lambda: (
+            batch.Item(name, environment_check.TEST_NAME, lambda *_: environment_check.build_steps(),
+                       stop_on_fail=False, watch="", order=batch.FIRST), "가장 먼저 실행"),
+        "start_link": lambda: (module_item(name, link_test), "실제 문서링크 생성"),
+        "start_share": lambda: (module_item(name, share_test), "실제 폴더 공유 설정. 이미 공유 중이면 실패하므로 먼저 해제"),
+        "start_version_auto": lambda: (
+            module_item(name, version_test.AUTO_BATCH, order=batch.WAITING),
+            f"먼저 저장해 두고, 다른 테스트를 진행하다가 {version_test.RESUME_MINUTES}분 뒤 이어서 확인"),
+        "start_version_manual": lambda: (module_item(name, version_test.MANUAL, hold=True),
+                                         "버전관리 (자동)과 같은 파일을 쓰므로 함께 고르면 그 뒤에 실행"),
+        "start_export": lambda: (module_item(name, export_test), "실제 반출 신청 등록"),
+        "start_grade": lambda: (module_item(name, grade_test), "예시 파일에 실제 등급 지정. 열려 있는 Office 문서를 닫아야 함"),
+        "start_web_link": lambda: (module_item(name, web_link_test), "실제 결재 신청과 대외용 웹링크 생성"),
+    }[action]()
+
+
 class Worker(QThread):
-    """테스트를 별도 스레드에서 실행해 화면이 멈추지 않게 한다."""
+    """테스트 하나(TestRun) 또는 고른 테스트들(BatchRun)을 별도 스레드에서 실행해 화면이 멈추지 않게 한다."""
     log = Signal(str)
     step = Signal(int, int, str)
     result = Signal(object)
     notice = Signal(str, bool)
     crashed = Signal(str)
+    started_run = Signal(object)            # 선택실행: 시작하거나 이어서 하는 테스트
+    done_run = Signal(object, str, object)  # 선택실행: 끝나거나 멈춘 테스트, 판정, 이어서 할 시각
 
-    def __init__(self, test_name, steps, stop_on_fail, stop_event, watch):
+    def __init__(self, stop_event, make_job):
+        """make_job(콜백들): 실행할 TestRun이나 BatchRun을 만든다."""
         super().__init__()
         self.stop_event = stop_event
-        self.test_run = TestRun(test_name, steps, stop_on_fail=stop_on_fail,
-                                stop_event=self.stop_event, watch=watch, on_log=self.log.emit,
-                                on_step=self.step.emit, on_result=self.result.emit,
-                                on_notice=self.notice.emit)
+        self.job = make_job(stop_event=stop_event, on_log=self.log.emit, on_step=self.step.emit,
+                            on_result=self.result.emit, on_notice=self.notice.emit)
+
+    @property
+    def test_run(self):
+        """지금 실행 중인 테스트."""
+        return self.job.current if isinstance(self.job, batch.BatchRun) else self.job
 
     def run(self):
         try:
@@ -66,7 +109,7 @@ class Worker(QThread):
             import comtypes
             comtypes.CoInitializeEx(comtypes.COINIT_MULTITHREADED)
             try:
-                self.test_run.execute()
+                self.job.execute()
             finally:
                 comtypes.CoUninitialize()
         except Exception:
@@ -124,16 +167,114 @@ class DetailWindow(QDialog):
             QMessageBox.warning(self, "메모장으로 열기", f"파일을 저장하거나 열지 못했습니다.\n{error}")
 
 
+class SelectWindow(QDialog):
+    """테스트 선택실행: 실행할 테스트를 체크한 뒤 [실행]을 누른다. 누르기 전에는 아무것도 시작하지 않는다."""
+
+    def __init__(self, parent, chosen):
+        super().__init__(parent)
+        self.setWindowTitle(batch.BATCH_NAME)
+        self.resize(720, 760)
+        self.boxes, self.items = {}, {}         # 버튼 이름 → 체크 상자, 실행할 항목
+        listing = QVBoxLayout()
+        for title, buttons in CATEGORIES:
+            buttons = [(name, action) for name, action in buttons if action not in NOT_IN_BATCH]
+            if not buttons:
+                continue
+            group = QGroupBox(title)
+            grid = QGridLayout(group)
+            grid.setColumnStretch(1, 1)
+            for row, (name, action) in enumerate(buttons):
+                box, note = QCheckBox(name), "아직 만들지 않은 기능"
+                if action:
+                    self.items[name], note = batch_item(name, action)
+                    if "policy" in action:
+                        try:
+                            policy_test.load_plan(action.partition(":")[2])
+                        except StepFailed as error:
+                            note = f"실행할 수 없음: {error.cause}"
+                            del self.items[name]
+                box.setEnabled(name in self.items)
+                box.setChecked(name in self.items and name in chosen)
+                box.toggled.connect(self.refresh)
+                label = QLabel(note)
+                label.setWordWrap(True)
+                label.setStyleSheet("color: #6b7280;")
+                grid.addWidget(box, row, 0)
+                grid.addWidget(label, row, 1)
+                self.boxes[name] = box
+            grid.setColumnMinimumWidth(0, 170)
+            listing.addWidget(group)
+        listing.addStretch()
+        inner = QWidget()
+        inner.setLayout(listing)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setWidget(inner)
+
+        self.order_label = QLabel()
+        self.order_label.setWordWrap(True)
+        warning = QLabel(f"서버(설정값): {config.SERVER_URL or '(미입력)'}   신청자: {config.REQUESTER_ID or '(미입력)'}   "
+                         f"승인권자: {config.APPROVER_ID or '(미입력)'}\n"
+                         "[실행]을 눌러야 시작합니다. 실제 신청, 링크, 공유가 서버에 등록되고 클립보드의 내용이 바뀝니다.\n"
+                         "실행 중에는 마우스와 키보드를 사용하지 마세요. 기다리는 안내 팝업이 떠 있는 동안에는 사용해도 됩니다.")
+        warning.setWordWrap(True)
+        self.run_button = QPushButton("실행")
+        self.run_button.clicked.connect(self.accept)
+        all_button, none_button, cancel_button = QPushButton("전체 선택"), QPushButton("전체 해제"), QPushButton("취소")
+        all_button.clicked.connect(lambda: self.check_all(True))
+        none_button.clicked.connect(lambda: self.check_all(False))
+        cancel_button.clicked.connect(self.reject)
+        buttons = QHBoxLayout()
+        for button in (all_button, none_button, None, self.run_button, cancel_button):
+            if button is None:
+                buttons.addStretch()
+                continue
+            button.setMinimumHeight(32)
+            button.setAutoDefault(False)        # Enter로 실수로 시작하지 않게 한다.
+            buttons.addWidget(button)
+        layout = QVBoxLayout(self)
+        layout.addWidget(scroll, 1)
+        for widget in (self.order_label, warning):
+            layout.addWidget(widget)
+        layout.addLayout(buttons)
+        self.refresh()
+
+    def check_all(self, checked):
+        for name in self.items:
+            self.boxes[name].setChecked(checked)
+
+    def refresh(self):
+        # '보안 정책 전체'에는 DiskLock Plus의 항목이 들어 있으므로 같은 테스트를 두 번 하지 않게 한다.
+        every = self.boxes[POLICY_ALL].isChecked()
+        for _title, buttons in CATEGORIES:
+            for name, action in buttons:
+                if (action or "").startswith("policy:") and name in self.items:
+                    if every:
+                        self.boxes[name].setChecked(False)
+                    self.boxes[name].setEnabled(not every)
+        names = [item.name for item in batch.in_order(self.selected())]
+        self.order_label.setText(f"선택한 테스트 {len(names)}개" + (": " + " → ".join(names) if names else ""))
+        self.run_button.setEnabled(bool(names))
+
+    def selected(self):
+        return [item for name, item in self.items.items() if self.boxes[name].isChecked()]
+
+
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("ClouDoc 테스트 자동화")
         self.resize(1320, 860)
         self.worker = None
+        self.stopped_batch = None   # 중단되어 이어서 할 수 있는 선택실행
+        self.shown_worker = None    # 결과 표에 표시된 실행
         self.preview = QPixmap()
         self.finish_event = None    # 기능 모니터링에서 [기록 종료]를 누르면 켜진다.
         self.timeline = None        # 마지막 실행의 timeline.html
-        self.shown_run = None       # 결과 표에 표시된 실행
+        self.shown_run = None       # 결과 표에 마지막으로 표시한 실행
+        self.rows = []              # 결과 표의 줄마다 (단계 번호, 결과, 결과 폴더). 테스트 이름 줄은 None
+        self.titles = {}            # 선택실행: 테스트 → 이름을 적은 마지막 줄
+        self.chosen = set()         # 선택실행에서 지난번에 고른 테스트
         self.detail = DetailWindow(self)
 
         # --- 왼쪽: 카테고리별 실행 버튼 ---
@@ -141,8 +282,16 @@ class MainWindow(QMainWindow):
         self.start_buttons = []     # 테스트를 실행하는 동안 누를 수 없게 하는 버튼
         self.buttons = {}           # 버튼 이름 → 버튼
         category_layout = QVBoxLayout()
-        for title, items in CATEGORIES:
-            category_layout.addWidget(self._button_box(title, [self._test_button(*item) for item in items]))
+        boxes = {title: self._button_box(title, [self._test_button(*item) for item in items]) for title, items in CATEGORIES}
+        for title, box in boxes.items():
+            pair = next((p for p in HALF_WIDTH if title in p), None)
+            if pair is None:
+                category_layout.addWidget(box)
+            elif title == pair[0]:      # 두 번째 카테고리는 첫 번째와 같은 줄에 넣는다.
+                line = QHBoxLayout()
+                for name in pair:
+                    line.addWidget(boxes[name], 1)
+                category_layout.addLayout(line)
 
         folder_button = QPushButton("증빙자료 폴더 열기")
         folder_button.clicked.connect(self.open_evidence)
@@ -165,13 +314,20 @@ class MainWindow(QMainWindow):
         self.stop_button.setMinimumHeight(36)
         self.stop_button.setEnabled(False)
         self.stop_button.clicked.connect(self.stop_test)
+        self.continue_button = QPushButton("이어서 진행")
+        self.continue_button.setMinimumHeight(36)
+        self.continue_button.clicked.connect(self.continue_batch)
 
         left = QWidget()
         left.setFixedWidth(340)
         left_layout = QVBoxLayout(left)
         left_layout.setContentsMargins(0, 0, 0, 0)
         left_layout.addWidget(scroll, 1)
-        left_layout.addWidget(self.stop_button)
+        bottom_line = QHBoxLayout()
+        bottom_line.addWidget(self.stop_button, 1)
+        bottom_line.addWidget(self.continue_button, 1)
+        left_layout.addLayout(bottom_line)
+        self.refresh_continue()
 
         # --- 오른쪽: 상태, 결과 표, 로그, 최근 캡처 ---
         self.status_label = QLabel("대기 중")
@@ -179,6 +335,7 @@ class MainWindow(QMainWindow):
         self.progress = QProgressBar()
         self.progress.setValue(0)
         self.summary_label = QLabel("아직 실행한 테스트가 없습니다.")
+        self.summary_label.setWordWrap(True)
 
         self.table = QTableWidget(0, 5)
         self.table.setHorizontalHeaderLabels(["단계", "판정", "기대 결과", "실제 결과 (누르면 전체 보기)", "시간(초)"])
@@ -364,26 +521,72 @@ class MainWindow(QMainWindow):
             steps = module.build_steps(stop_event, lambda: self.worker.test_run)
             self.start_test(module.TEST_NAME, steps, stop_event=stop_event, watch="screen")
 
+    def start_batch(self):
+        window = SelectWindow(self, self.chosen)
+        if window.exec() != QDialog.DialogCode.Accepted:
+            return
+        items = window.selected()
+        self.chosen = {item.name for item in items}
+        self.start_worker(batch.BATCH_NAME, len(items), threading.Event(), lambda stop_event, **callbacks: batch.BatchRun(
+            items, stop_event, on_start=lambda run: self.worker.started_run.emit(run),
+            on_done=lambda *args: self.worker.done_run.emit(*args), **callbacks))
+
     def start_test(self, name, steps, stop_on_fail=True, stop_event=None, watch=""):
+        self.start_worker(name, len(steps), stop_event or threading.Event(), lambda **callbacks: TestRun(
+            name, steps, stop_on_fail=stop_on_fail, watch=watch, **callbacks))
+
+    def continue_batch(self):
+        """중단된 선택실행에서 끝나지 않은 테스트만 이어서 한다."""
+        worker = self.stopped_batch
+        if self.worker is not None or worker is None:
+            return
+        if self.shown_worker is not worker:     # 그 사이에 다른 테스트를 했으면 표를 비우고 시작한다.
+            self.clear_results(worker)
+        self.progress.setRange(0, len(worker.job.entries))
+        self.progress.setValue(len(worker.job.entries) - len(worker.job.remaining()))
+        worker.stop_event.clear()
+        self.launch(worker, f"{batch.BATCH_NAME} - 이어서 진행")
+
+    def refresh_continue(self):
+        left = [entry.item.name for entry in self.stopped_batch.job.remaining()] if self.stopped_batch else []
+        self.continue_button.setEnabled(bool(left) and self.worker is None)
+        self.continue_button.setToolTip(f"남은 테스트 {len(left)}개: {', '.join(left)}" if left
+                                        else "테스트 선택실행을 중단하면 남은 테스트부터 이어서 할 수 있습니다.")
+        return left
+
+    def clear_results(self, worker):
+        self.table.clearSpans()
+        self.table.setRowCount(0)
+        self.rows, self.titles = [], {}
+        self.shown_worker = worker
+
+    def start_worker(self, name, count, stop_event, make_job):
         if self.worker is not None:
             return
-        self.table.setRowCount(0)
-        self.progress.setRange(0, len(steps))
+        worker = Worker(stop_event, make_job)
+        self.clear_results(worker)
+        self.progress.setRange(0, count)
         self.progress.setValue(0)
+        worker.log.connect(self.log_view.appendPlainText)
+        worker.step.connect(self.show_step)
+        worker.result.connect(self.add_result)
+        worker.crashed.connect(self.show_crash)
+        worker.notice.connect(self.show_notice)
+        worker.started_run.connect(self.batch_started)
+        worker.done_run.connect(self.batch_done)
+        worker.finished.connect(self.test_finished)
+        self.launch(worker, f"{name} - 시작")
+
+    def launch(self, worker, status):
         self.summary_label.setText("실행 중...")
-        self.status_label.setText(f"{name} - 시작")
+        self.status_label.setText(status)
         for button in self.start_buttons:
             button.setEnabled(False)
         self.stop_button.setEnabled(True)
-        self.worker = Worker(name, steps, stop_on_fail, stop_event or threading.Event(), watch)
-        self.shown_run = self.worker.test_run
-        self.worker.log.connect(self.log_view.appendPlainText)
-        self.worker.step.connect(self.show_step)
-        self.worker.result.connect(self.add_result)
-        self.worker.crashed.connect(self.show_crash)
-        self.worker.notice.connect(self.show_notice)
-        self.worker.finished.connect(self.test_finished)
-        self.worker.start()
+        self.worker = worker
+        self.shown_run = worker.test_run
+        self.refresh_continue()
+        worker.start()
 
     def stop_test(self):
         if self.finish_event is not None:  # 기능 모니터링은 중단이 아니라 정상 종료로 처리한다.
@@ -397,11 +600,51 @@ class MainWindow(QMainWindow):
 
     def show_step(self, number, total, name):
         if not self.worker.stop_event.is_set():
-            self.status_label.setText(f"{self.worker.test_run.test_name} - {number}/{total} {name}")
+            self.status_label.setText(f"{self.shown_run.test_name} - {number}/{total} {name}")
+
+    # --- 테스트 선택실행 ---
+    def add_title(self, text) -> int:
+        """결과 표에 테스트 이름만 적은 줄을 넣는다."""
+        row = self.table.rowCount()
+        self.table.insertRow(row)
+        item = QTableWidgetItem(text)
+        font = item.font()
+        font.setBold(True)
+        item.setFont(font)
+        item.setBackground(QColor("#eef4fb"))
+        item.setForeground(QColor("#1f2933"))
+        self.table.setItem(row, 0, item)
+        self.table.setSpan(row, 0, 1, self.table.columnCount())
+        self.rows.append(None)
+        self.table.scrollToBottom()
+        return row
+
+    def batch_started(self, run):
+        resumed = run in self.titles
+        self.shown_run = run
+        self.titles[run] = self.add_title(f"{run.test_name}{' (이어서)' if resumed else ''}")
+
+    def batch_done(self, run, status, until):
+        if run is None:         # 단계를 만들지 못한 경우. 이유는 실행 로그에 있다.
+            self.add_title(f"실행하지 못한 테스트가 있습니다 - {status}. 실행 로그를 확인하세요.")
+        else:
+            title = self.table.item(self.titles[run], 0)
+            title.setText(f"{title.text()} - " + (f"{until:%H:%M} 이후 이어서 진행" if until else status))
+            if not until:
+                title.setForeground(QColor(STATUS_COLORS[status]))
+        if until:
+            self.summary_label.setText(f"실행 중... {run.test_name}은(는) {until:%H:%M} 이후에 이어서 진행합니다.")
+            return
+        if run is None or not run.interrupted:
+            self.progress.setValue(self.progress.value() + 1)
+        if run and run.test_name == environment_check.TEST_NAME:
+            self.save_table(run)
 
     def add_result(self, result):
         row = self.table.rowCount()
         self.table.insertRow(row)
+        number = next(n for n, r in enumerate(self.shown_run.results, start=1) if r is result)
+        self.rows.append((number, result, self.shown_run.folder))
         actual = f"{result.actual} [{result.error}]" if result.error else result.actual
         if result.cause:
             actual = f"[{result.cause}] {actual}"
@@ -414,7 +657,8 @@ class MainWindow(QMainWindow):
             if column == 1:
                 item.setForeground(QColor(STATUS_COLORS[result.status]))
             self.table.setItem(row, column, item)
-        self.progress.setValue(row + 1)
+        if not self.titles:     # 선택실행의 진행률은 테스트 단위로 센다.
+            self.progress.setValue(row + 1)
         if result.screenshot:
             self.show_capture(result.screenshot)
 
@@ -426,7 +670,7 @@ class MainWindow(QMainWindow):
                 self.notice_box = None
             return
         if popup and (self.notice_box is None or not self.notice_box.isVisible()):
-            self.notice_box = QMessageBox(QMessageBox.Icon.Information, self.worker.test_run.test_name, text,
+            self.notice_box = QMessageBox(QMessageBox.Icon.Information, self.shown_run.test_name, text,
                                           QMessageBox.StandardButton.Ok, self)
             self.notice_box.setWindowModality(Qt.WindowModality.NonModal)      # 떠 있어도 [중단]을 누를 수 있다.
             self.notice_box.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint)
@@ -439,29 +683,48 @@ class MainWindow(QMainWindow):
         QMessageBox.critical(self, "실행 오류", "테스트를 실행하지 못했습니다. 실행 로그를 확인하세요.")
 
     def test_finished(self):
-        run = self.worker.test_run
-        stopped = self.worker.stop_event.is_set()
-        self.worker.wait()
+        job, stopped = self.worker.job, self.worker.stop_event.is_set()
+        worker = self.worker
+        worker.wait()
         self.worker = None
-        self.status_label.setText(f"{run.test_name} - {'중단됨' if stopped else '종료'}")
-        self.summary_label.setText(summary_text(run.results))
+        selected = isinstance(job, batch.BatchRun)
+        name, results = (batch.BATCH_NAME, job.results()) if selected else (job.test_name, job.results)
+        self.status_label.setText(f"{name} - {'중단됨' if stopped else '종료'}")
+        self.summary_label.setText(summary_text(results))
+        if selected:
+            verdicts = [entry.status for entry in job.entries]
+            self.summary_label.setText(f"테스트 {len(verdicts)}개 · " + " · ".join(
+                f"{word} {verdicts.count(status)}" for word, status in
+                (("성공", PASS), ("실패", FAIL), ("경고", WARNING), ("미실행", NOT_TESTED))) + f"\n단계: {summary_text(results)}")
         for button in self.start_buttons:
             button.setEnabled(True)
         self.stop_button.setEnabled(False)
         self.stop_button.setText("중단")
         self.finish_event = None
-        # 환경 점검처럼 다른 창을 쓰지 않는 테스트는 이 프로그램의 결과 표를 캡처로 남긴다.
-        if run.test_name == environment_check.TEST_NAME:
-            folder = run.folder / SHOT_FOLDER
-            folder.mkdir(exist_ok=True)
-            panel, table = self.table.parentWidget(), self.table    # 제목부터 표의 마지막 줄까지만 담는다.
-            rows = table.horizontalHeader().height() + sum(table.rowHeight(r) for r in range(table.rowCount()))
-            area = QRect(0, 0, panel.width(), table.y() + min(rows + 4, table.height()) + 10)
-            panel.grab(area).save(str(folder / f"01_{run.test_name.replace(' ', '')}.png"))
-        self.timeline = run.folder / "timeline.html"
+        if selected:
+            self.stopped_batch = worker if job.remaining() else None
+        left = self.refresh_continue()
+        if selected and left:
+            self.summary_label.setText(f"{self.summary_label.text()}\n남은 테스트 {len(left)}개: {', '.join(left)}. 테스트가 연 "
+                                       "신청 창이나 공유 창이 남아 있으면 닫고 [이어서 진행]을 누르세요.")
+        if selected:
+            self.timeline = job.report
+        else:
+            self.timeline = job.folder / "timeline.html"
+            if job.test_name == environment_check.TEST_NAME:
+                self.save_table(job)
         self.timeline_button.setEnabled(self.timeline.is_file())
-        if run.test_name == ui_inspect.TEST_NAME:
-            self.show_saved_folder(run.folder)
+        if name == ui_inspect.TEST_NAME:
+            self.show_saved_folder(job.folder)
+
+    def save_table(self, run):
+        """환경 점검처럼 다른 창을 쓰지 않는 테스트는 이 프로그램의 결과 표를 캡처로 남긴다."""
+        folder = run.folder / SHOT_FOLDER
+        folder.mkdir(exist_ok=True)
+        panel, table = self.table.parentWidget(), self.table    # 제목부터 표의 마지막 줄까지만 담는다.
+        rows = table.horizontalHeader().height() + sum(table.rowHeight(r) for r in range(table.rowCount()))
+        area = QRect(0, 0, panel.width(), table.y() + min(rows + 4, table.height()) + 10)
+        panel.grab(area).save(str(folder / f"01_{run.test_name.replace(' ', '')}.png"))
 
     def show_saved_folder(self, folder):
         """기능 모니터링이 끝나면 캡처와 UI 구조가 저장된 위치를 알려 준다."""
@@ -476,8 +739,8 @@ class MainWindow(QMainWindow):
 
     def show_detail(self, row, column):
         """'실제 결과' 칸을 누르면 잘리지 않은 전체 내용과 그 단계의 로그를 연다."""
-        if column == ACTUAL_COLUMN:
-            self.detail.show_result(row + 1, self.shown_run.results[row], self.shown_run.folder)
+        if column == ACTUAL_COLUMN and self.rows[row]:
+            self.detail.show_result(*self.rows[row])
 
     # --- 캡처 미리보기 ---
     def show_selected_capture(self):
