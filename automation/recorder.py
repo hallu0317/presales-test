@@ -74,6 +74,7 @@ class Recorder:
         self.proved = False
         self.shot_error = ""        # 현재 단계에서 캡처하지 못한 이유
         self.proofs: list[Path] = []    # 완료 보고서에 그대로 보여 줄 증빙 그림
+        self.clean = False          # True = 캡처하기 전에 알림과 가린 창을 치운다. 기능 모니터링은 사용자의 화면을 기록하므로 쓰지 않는다.
         self.external = False       # True = 다른 프로그램이 캡처하는 중이라 이쪽에서는 화면을 찍지 않는다.
 
     def start_step(self, name: str) -> None:
@@ -116,7 +117,15 @@ class Recorder:
                 if front:
                     guide_shot.bring_to_front(front)
                 wait_settled()
-                guide_shot.save(self.folder / name, **view())
+                shown = view()
+                if self.clean:
+                    from automation import desktop
+                    cleared = desktop.clear(shown["areas"])
+                    for title in cleared:
+                        self.record("화면 정리", "캡처를 가린 창을 치움", title)
+                    if cleared:
+                        shown = view()      # 창을 치우는 동안 화면이 달라졌을 수 있다.
+                guide_shot.save(self.folder / name, **shown)
                 self.step_shot = name
             except Exception as problem:
                 name, error = "", f"캡처 실패: {type(problem).__name__}: {problem}"

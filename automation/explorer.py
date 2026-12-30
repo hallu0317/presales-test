@@ -251,14 +251,23 @@ def right_click_selected(window_handle: int, path: Path, timeout: float, stop_ev
         send_keys("+{F10}")
         return False
 
+    # Windows 11은 Shift를 함께 눌러야 ClouDoc 메뉴가 있는 기존 메뉴가 열린다.
+    pressed = "shift" if sys.getwindowsversion().build >= 22000 else ""
+    from automation import guide_shot       # guide_shot은 화면을 읽는 다른 모듈들을 함께 불러온다.
+    x = guide_shot.menu_x_of(window_handle, item, path)
+    if x is not None:       # 메뉴가 이름과 경로를 가리지 않게, 선택된 줄에서 그 오른쪽을 누른다.
+        row = item.rectangle()
+        item.click_input(button="right", coords=(x - row.left, (row.bottom - row.top) // 2), pressed=pressed)
+        if item.is_selected():
+            return True
+        close_menu()        # 빈 곳을 누른 것으로 처리되면 폴더의 메뉴가 열린다. 다시 선택하고 이름을 누른다.
+        uia.select(item)
     cells = [c for c in item.children()
              if c.element_info.automation_id == "System.ItemNameDisplay"]
     target = cells[0] if cells else item
     area = target.rectangle()
     # 요소 안쪽의 파일 이름 부분을 누른다.
     point = (min(15, area.width() // 2), area.height() // 2)
-    # Windows 11은 Shift를 함께 눌러야 ClouDoc 메뉴가 있는 기존 메뉴가 열린다.
-    pressed = "shift" if sys.getwindowsversion().build >= 22000 else ""
     target.click_input(button="right", coords=point, pressed=pressed)
     return True
 

@@ -12,7 +12,7 @@ from pathlib import Path
 from PIL import Image, ImageGrab, ImageStat
 
 import config
-from automation import capture_tools, clipboard, guide_shot, proof_card, test_data
+from automation import capture_tools, clipboard, desktop, guide_shot, proof_card, test_data
 from automation.white_screen import WhiteScreen
 from automation.window_control import wait_until
 from tests.base import FAIL, NOT_TESTED, PASS, WARNING, Step, StepFailed, require_box
@@ -188,6 +188,8 @@ class CaptureBlockTest:
             guide_shot.bring_to_front(self.window)
         except RuntimeError as error:
             raise StepFailed("창 조작 실패", f"문서를 맨 앞으로 가져오지 못해 캡처하지 않음: {error}") from error
+        if self.recorder.clean:
+            desktop.dismiss_notices()
         self.screen.put_behind(self.window)     # 문서를 닫을 때 앞으로 나온 다른 창이 증빙에 찍히지 않게 한다.
         if method == TOOL and not capture_tools.snipping_tool():
             return WARNING, "이 PC에 캡처 도구가 없어 확인하지 못함", "추가 확인 필요"

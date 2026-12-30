@@ -13,7 +13,7 @@ from pathlib import Path
 from PIL import ImageGrab
 
 import config
-from automation import clipboard, copy_card, explorer, guide_shot, proof_card, test_data, uia
+from automation import clipboard, copy_card, desktop, explorer, guide_shot, proof_card, test_data, uia
 from automation.white_screen import WhiteScreen
 from automation.window_control import find_button, find_dialogs, wait_until, window_texts
 from tests.base import FAIL, NOT_TESTED, PASS, WARNING, Step, StepFailed, require_box
@@ -242,6 +242,8 @@ class CopyBlockTest:
 
     def attempt(self, method: str):
         self.select()
+        if self.recorder.clean:
+            desktop.dismiss_notices()
         items, started = self.selected_area(), datetime.now()
         self.paste() if method == PASTE else self.drag()
         self.wait(lambda: self.popups() or self.arrived(), REACT_TIMEOUT)

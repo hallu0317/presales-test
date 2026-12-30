@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QDialog, QGridLayout, QG
                                QVBoxLayout, QWidget)
 
 import config
-from automation import clipboard, drives, settings_file, ui_inspect
+from automation import clipboard, desktop, drives, settings_file, ui_inspect
 from automation.recorder import SHOT_FOLDER, duration_text
 from automation.report_window import ReportWindow
 from automation.screenshot import safe_name
@@ -126,6 +126,9 @@ def batch_item(name, action):
     }[action]()
 
 
+CLEAR_NOTE = "\n열려 있는 탐색기 창은 닫고, 다른 창은 최소화했다가 끝나면 되돌립니다." if config.CLEAR_SCREEN else ""
+
+
 class Worker(QThread):
     """테스트 하나(TestRun) 또는 고른 테스트들(BatchRun)을 별도 스레드에서 실행해 화면이 멈추지 않게 한다."""
     log = Signal(str)
@@ -156,12 +159,25 @@ class Worker(QThread):
             warnings.filterwarnings("ignore", message="Apply externally defined coinit_flags")
             import comtypes
             comtypes.CoInitializeEx(comtypes.COINIT_MULTITHREADED)
+            # 기능 모니터링(tree)은 사용자가 쓰는 화면을 기록하므로 창을 치우지 않는다.
+            clean = config.CLEAR_SCREEN and getattr(self.job, "watch", "") != "tree"
             try:
+                if clean:
+                    self.tidy_screen()
                 self.job.execute()
             finally:
+                if clean:
+                    desktop.restore()
                 comtypes.CoUninitialize()
         except Exception:
             self.crashed.emit(traceback.format_exc())
+
+
+    def tidy_screen(self):
+        try:
+            self.log.emit(desktop.tidy())
+        except Exception:       # 창을 치우지 못해도 테스트는 할 수 있다.
+            self.log.emit(f"화면을 정리하지 못함\n{traceback.format_exc()}")
 
 
 class DetailWindow(QDialog):
@@ -349,7 +365,7 @@ class SelectWindow(QDialog):
         warning = QLabel(f"서버(설정값): {config.SERVER_URL or '(미입력)'}   신청자: {config.REQUESTER_ID or '(미입력)'}   "
                          f"승인권자: {config.APPROVER_ID or '(미입력)'}\n"
                          "[실행]을 눌러야 시작합니다. 실제 신청, 링크, 공유가 서버에 등록되고 클립보드의 내용이 바뀝니다.\n"
-                         "실행 중에는 마우스와 키보드를 사용하지 마세요. 기다리는 안내 팝업이 떠 있는 동안에는 사용해도 됩니다.")
+                         "실행 중에는 마우스와 키보드를 사용하지 마세요. 기다리는 안내 팝업이 떠 있는 동안에는 사용해도 됩니다." + CLEAR_NOTE)
         warning.setWordWrap(True)
         self.run_button = QPushButton("실행")
         self.run_button.clicked.connect(self.accept)
@@ -694,7 +710,7 @@ class MainWindow(QMainWindow):
             f"서버: {plan['server_url']}\n시험 폴더: {plan['area']['box']} › {plan['area']['folder']}\n"
             f"테스트: {len(plan['items'])}개\n\n"
             "열려 있는 문서를 저장하고 모두 닫아 주세요. 클립보드의 내용이 바뀝니다.\n"
-            "실행 중에는 마우스와 키보드를 사용하지 마세요.",
+            "실행 중에는 마우스와 키보드를 사용하지 마세요." + CLEAR_NOTE,
             QMessageBox.StandardButton.Ok | QMessageBox.StandardButton.Cancel,
             QMessageBox.StandardButton.Cancel)
         if answer == QMessageBox.StandardButton.Ok:
@@ -709,7 +725,7 @@ class MainWindow(QMainWindow):
             self, module.TEST_NAME,
             f"{effect}\n\n서버(설정값): {config.SERVER_URL or '(미입력)'}\n"
             f"{target}\n{details}\n\n"
-            f"실행 중에는 마우스와 키보드를 사용하지 마세요.\n{note}",
+            f"실행 중에는 마우스와 키보드를 사용하지 마세요.{CLEAR_NOTE}\n{note}",
             QMessageBox.StandardButton.Ok | QMessageBox.StandardButton.Cancel,
             QMessageBox.StandardButton.Cancel)
         if answer == QMessageBox.StandardButton.Ok:

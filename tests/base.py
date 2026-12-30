@@ -137,6 +137,7 @@ class TestRun:
         self.save_errors: dict[str, str] = {}   # 저장하지 못한 파일 → 이유. 나중에 저장되면 지운다.
         self.recorder = Recorder(self.folder, test_name, self.log, self.save_errors)
         self.watch = watch
+        self.recorder.clean = config.CLEAR_SCREEN and watch != "tree"
         self.watcher = None
         self.missing = False    # 이 환경에 없는 기능이라 나머지 단계를 실행하지 않음
         self.skip_reason = ""   # 나머지 단계를 실행하지 않는 이유
