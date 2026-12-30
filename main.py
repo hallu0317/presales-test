@@ -18,7 +18,7 @@ from automation import clipboard, drives, ui_inspect
 from automation.recorder import SHOT_FOLDER, duration_text
 from automation.screenshot import safe_name
 from tests import (batch, environment_check, export_test, grade_test, link_test, policy_test, share_test, version_test,
-                   web_link_test)
+                   watermark_test, web_link_test)
 from tests.base import FAIL, NOT_TESTED, PASS, WARNING, StepFailed, TestRun, detail_text, summary_text
 
 STATUS_COLORS = {PASS: "#1b7f3b", FAIL: "#c62828", WARNING: "#b26a00", NOT_TESTED: "#6b7280"}
@@ -32,7 +32,7 @@ CATEGORIES = [
                   ("개인정보보호", None)]),
     ("DiskLock", [("문서반출", "start_export")]),
     ("DiskLock Plus", [("화면캡처 금지", "policy:캡처금지"), ("클립보드 복사 제어", "policy:클립보드"),
-                       ("프린트 워터마크", "policy:워터마크"), ("인쇄 제어", "policy:인쇄제어"),
+                       ("프린트 워터마크", "start_watermark"), ("인쇄 제어", "policy:인쇄제어"),
                        ("인쇄 로그", None), ("스크린 워터마크", None)]),
     ("PC로그", [("PC로그", None)]),
     ("문서보안등급", [("문서보안등급", "start_grade")]),
@@ -74,6 +74,7 @@ def batch_item(name, action):
                                          "버전관리 (자동)과 같은 파일을 쓰므로 함께 고르면 그 뒤에 실행"),
         "start_export": lambda: (module_item(name, export_test), "실제 반출 신청 등록"),
         "start_grade": lambda: (module_item(name, grade_test), "예시 파일에 실제 등급 지정. 열려 있는 Office 문서를 닫아야 함"),
+        "start_watermark": lambda: (module_item(name, watermark_test), "테스트 파일을 PDF로 인쇄해 확인. 테스트 파일이 열려 있으면 먼저 닫아야 함"),
         "start_web_link": lambda: (module_item(name, web_link_test), "실제 결재 신청과 대외용 웹링크 생성"),
     }[action]()
 
@@ -436,14 +437,14 @@ class MainWindow(QMainWindow):
         self.confirm_and_start(
             export_test, "실제 반출 신청이 ClouDoc 서버에 등록됩니다.",
             f"승인권자: {config.APPROVER_ID or '(미입력)'}\n결재방법: {export_test.APPROVAL_METHOD}",
-            "신청 후 확인 팝업이 뜨면 직접 눌러 주세요.")
+            "신청 후 확인 팝업이 뜨면 직접 눌러 주세요.", f"파일: {drives.show(config.EXPORT_FILE)}")
 
     def start_link(self):
         self.confirm_and_start(
             link_test, "실제 문서링크가 ClouDoc 서버에 생성되고, Edge로 접속해 문서를 내려받습니다.",
             f"받는 사람: {config.LINK_RECIPIENT}\n인증: 에이전트 로그인, 패스워드\n"
             f"저장 폴더: {drives.show(config.DOWNLOAD_FOLDER)}",
-            "클립보드의 내용이 바뀝니다.")
+            "클립보드의 내용이 바뀝니다.", f"파일: {drives.show(config.LINK_FILE)}")
 
     def start_web_link(self):
         self.confirm_and_start(
@@ -452,7 +453,7 @@ class MainWindow(QMainWindow):
             f"받는 사람: {web_link_test.RECIPIENT}\n인증: 패스워드\n"
             f"승인권자: {config.APPROVER_ID or '(미입력)'}\n결재방법: {web_link_test.APPROVAL_METHOD}\n"
             f"저장 폴더: {drives.show(web_link_test.FOLDER)}",
-            "클립보드의 내용이 바뀝니다.")
+            "클립보드의 내용이 바뀝니다.", f"파일: {drives.show(config.WEBLINK_FILE)}")
 
     def start_share(self):
         self.confirm_and_start(
@@ -468,6 +469,13 @@ class MainWindow(QMainWindow):
             f"{graded}\n{grade_test.PLAIN} → 지정하지 않음",
             "이전 실행에서 지정한 등급은 해제한 뒤 다시 지정합니다. 열려 있는 Office 문서는 저장하고 닫아 주세요.",
             f"폴더: {drives.show(grade_test.FOLDER)}")
+
+    def start_watermark(self):
+        self.confirm_and_start(
+            watermark_test, f"테스트 파일을 Excel에서 {watermark_test.PRINTER}로 인쇄하고, PDF에 워터마크가 있는지 확인합니다.",
+            f"저장 위치: {drives.show(watermark_test.PDF_FILE)}",
+            "이전에 저장한 같은 이름의 PDF는 새 파일로 바뀝니다. 테스트 파일이 열려 있으면 닫아 주세요.",
+            f"파일: {drives.show(config.WATERMARK_SOURCE_FILE)}")
 
     def start_version_auto(self):
         minutes = version_test.WAIT_MINUTES
@@ -507,12 +515,12 @@ class MainWindow(QMainWindow):
             # 항목끼리 독립적이라 하나가 실패해도 계속한다. 화면 감시는 캡처금지 판정을 흐릴 수 있어 끈다.
             self.start_test(title, steps, stop_on_fail=False, stop_event=stop_event)
 
-    def confirm_and_start(self, module, effect, details, note, target=""):
+    def confirm_and_start(self, module, effect, details, note, target):
         """서버에 영향을 주는 테스트는 내용을 보여 주고 확인을 받은 뒤 시작한다."""
         answer = QMessageBox.warning(
             self, module.TEST_NAME,
             f"{effect}\n\n서버(설정값): {config.SERVER_URL or '(미입력)'}\n"
-            f"{target or '파일: ' + drives.show(config.TEST_FILE)}\n{details}\n\n"
+            f"{target}\n{details}\n\n"
             f"실행 중에는 마우스와 키보드를 사용하지 마세요.\n{note}",
             QMessageBox.StandardButton.Ok | QMessageBox.StandardButton.Cancel,
             QMessageBox.StandardButton.Cancel)

@@ -43,3 +43,18 @@ SHARE_SEARCH_NAMES = ["신청자", "승인권자"]
 # VERSION_WAIT_MINUTES = 10         # 버전관리 (자동)만 실행할 때 기다릴 시간(분)
 # VERSION_RESUME_MINUTES = 15       # 테스트 선택실행에서 버전관리 (자동)을 이어서 확인할 때까지의 시간(분)
 # CAPTURE_HIGHLIGHT = False         # 캡처의 빨간 테두리를 없앰
+
+# --- 6. 기능별 테스트 경로와 파일 이름 (바꿀 때만) ---
+# 바꾸려면 줄 맨 앞의 '# '를 지우고 값을 고치세요. {TEST_FOLDER}, {TEST_FILE}은 위에 적은 값으로 바뀝니다.
+# TEST_FILE_NAMES = ["테스트문서1.xlsx", "테스트문서2.pptx", "테스트문서3.docx", "테스트문서4.txt"]   # TEST_FOLDER에 만들 문서
+# EXPORT_FILE = r"{TEST_FILE}"                      # 문서반출: 신청할 파일
+# EXPORT_BOX = r"부서문서함\DOC_EXPORT"             # 문서반출: 반출함
+# LINK_FILE = r"{TEST_FILE}"                        # 문서링크: 링크를 만들 파일
+# WEBLINK_FILE = r"{TEST_FILE}"                     # 대외용 웹링크: 링크를 만들 파일
+# SHARE_BOX = r"공유문서함\부서문서함"              # 폴더 공유: 공유한 폴더가 나타나는 위치
+# GRADE_FOLDER = r"{TEST_FOLDER}\문서보안등급"      # 문서보안등급: 예시 파일을 둘 폴더
+# GRADE_FILES = {"1등급": "1등급문서.xlsx", "2등급": "2등급문서.pptx"}      # 문서보안등급: 지정할 등급과 파일 이름
+# GRADE_PLAIN_NAME = "일반문서.docx"                # 문서보안등급: 등급을 지정하지 않는 파일 이름
+# VERSION_FILE = r"{TEST_FOLDER}\버전관리\버전관리_테스트파일.xlsx"        # 버전관리: 수정할 xlsx 파일
+# WATERMARK_SOURCE_FILE = r"{TEST_FILE}"            # 프린트 워터마크: 인쇄할 xlsx 파일
+# WATERMARK_FILE = r"{TEST_FOLDER}\프린트워터마크\워터마크테스트문서.pdf"      # 프린트 워터마크: 저장할 PDF

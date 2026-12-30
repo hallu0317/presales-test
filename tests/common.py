@@ -1,9 +1,10 @@
 """탐색기에서 파일이나 폴더를 골라 시작하는 테스트(반출 신청, 문서링크, 폴더 공유, 버전관리)의 공통 동작."""
+import re
 import time
 from pathlib import Path
 
 import config
-from automation import drives, explorer, guide_shot
+from automation import drives, explorer, guide_shot, uia
 from automation.ui_inspect import MENU_CLASS, read_tree, visible_windows
 from automation.window_control import DIALOG_CLASS, wait_until
 from tests.base import PASS, FeatureMissing, StepFailed, require_box
@@ -17,15 +18,38 @@ MENU_GROUPS = ("링크 공유", "파일 관리", "폴더 관리", "공유")
 CLOUDOC_MENUS = ("반출 신청", "외부DRM 반출 신청", "링크 공유", "문서링크 복사", "대외용 웹링크 복사", "파일 관리", "폴더 관리",
                  "버전 관리", "현재 버전 저장", "대용량 서버 작업", "게스트 관리", "파일 검색", "UNC 복사")
 
+OFFICE = ("excel.exe", "powerpnt.exe", "winword.exe")
+
+
+def windows_of(names) -> list[dict]:
+    return [w for w in visible_windows() if w["exe"].lower().rsplit("\\", 1)[-1] in names]
+
+
+def document_windows(path: Path) -> list[int]:
+    """path를 연 Office 창. 제목은 '1등급문서.xlsx - Excel' 또는 '1등급문서 - Excel'."""
+    pattern = re.compile(rf"{re.escape(path.stem)}({re.escape(path.suffix)})?(\s.*)?", re.I)
+    return [w["handle"] for w in windows_of(OFFICE) if pattern.fullmatch(w["title"])]
+
+
+def close_window(handle: int) -> None:
+    """Office 창 하나를 닫는다. (오른쪽 위의 X와 같다)
+
+    WM_CLOSE를 보내면 Excel은 프로그램 전체를 끝내 사용자가 열어 둔 다른 문서까지 닫으므로 쓰지 않는다.
+    """
+    import win32con
+    import win32gui
+    win32gui.PostMessage(handle, win32con.WM_SYSCOMMAND, win32con.SC_CLOSE, 0)
+
 
 class FileMenuTest:
     timeout = TIMEOUT
     item_kind = "파일"      # 캡처 설명에 쓰는 말
+    file_setting = "TEST_FILE"      # 테스트할 파일을 적는 config.py의 이름
 
     def __init__(self, stop_event, get_run):
         self.stop_event = stop_event
         self.get_run = get_run          # 실행 중인 TestRun을 돌려주는 함수
-        self.file = drives.resolve(config.TEST_FILE)
+        self.file = drives.resolve(getattr(config, self.file_setting))
         self.explorer_window = None
 
     @property
@@ -37,9 +61,9 @@ class FileMenuTest:
 
     # --- 파일 선택과 우클릭 메뉴 ---
     def select_file(self):
-        self.file = require_box(config.TEST_FILE, "TEST_FILE")
+        self.file = require_box(getattr(config, self.file_setting), self.file_setting)
         if not self.file.is_file():
-            raise StepFailed("테스트 파일 없음", f"config_local.py의 TEST_FILE을 확인하세요: {self.file}")
+            raise StepFailed("테스트 파일 없음", f"config_local.py의 {self.file_setting}을 확인하세요: {self.file}")
         self.select_item()
         return PASS, f"선택됨: {self.file}"
 
@@ -163,6 +187,29 @@ class FileMenuTest:
             self.recorder.guide(caption, lambda: guide_shot.explorer_view(window, Path(path), files=files), window)
             explorer.close_opened(keep=(window, self.explorer_window))      # 앞에서 보여 준 다른 폴더의 창은 닫는다.
         return bool(window)
+
+    # --- 문서 열고 닫기 ---
+    def double_click(self) -> None:
+        self.select_item()
+        guide_shot.bring_to_front(self.explorer_window)
+        row = self.wait(lambda: guide_shot.find_row(guide_shot.explorer_rows(uia.elements(self.explorer_window)), self.file), 5)
+        if not row:
+            raise StepFailed("파일 선택 실패", f"탐색기에서 {self.file.name}을 찾지 못함")
+        # 이미 선택된 파일의 이름을 누르면 이름 바꾸기가 시작될 수 있어, 이름 왼쪽의 아이콘을 누른다.
+        cells = [c for c in row.children() if c.element_info.automation_id == "System.ItemNameDisplay"]
+        area = row.rectangle()
+        icon = cells[0].rectangle().left - area.left if cells else 0
+        if icon < 10:
+            raise StepFailed("화면 구성 다름", f"{self.file.name}의 아이콘 위치를 읽지 못함")
+        with self.recorder.action("더블클릭", self.file.name):
+            row.double_click_input(coords=(icon // 2, area.height() // 2))
+
+    def close_document(self) -> None:
+        for handle in document_windows(self.file):
+            with self.recorder.action("창 닫기", self.file.name):
+                close_window(handle)
+        if not self.wait(lambda: not document_windows(self.file)):
+            raise StepFailed("화면 전환 실패", f"{self.file.name} 창이 닫히지 않음")
 
     # --- 창 비교 도우미 ---
     @staticmethod

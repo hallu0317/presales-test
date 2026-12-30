@@ -49,7 +49,7 @@ class Edge:
         self.handle = 0
 
     # --- 시작과 종료 ---
-    def start(self, timeout: float) -> None:
+    def start(self, timeout: float, url: str = "about:blank") -> None:
         path = edge_path()
         # 이전 실행에서 남은 전용 프로필을 지운다. (사용 중이면 그대로 둔다)
         for old in Path(tempfile.gettempdir()).glob(PROFILE_PREFIX + "*"):
@@ -61,7 +61,7 @@ class Edge:
         (profile / "Default").mkdir()
         (profile / "Default" / "Preferences").write_text(json.dumps(settings), encoding="utf-8")
         self.process = subprocess.Popen([
-            path, f"--user-data-dir={profile}", *OPTIONS, *self.extra_args, "about:blank"])
+            path, f"--user-data-dir={profile}", *OPTIONS, *self.extra_args, url])
         self.handle = wait_until(self._main_window, timeout, self.stop_event) or 0
         if not self.handle:
             raise StepFailed("Edge 실행 실패", f"{timeout}초 안에 Edge 창이 열리지 않음")

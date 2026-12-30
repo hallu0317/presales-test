@@ -1,6 +1,6 @@
 """환경 점검: 자동화 테스트를 시작할 수 있는 PC인지 확인한다.
 
-테스트 폴더와 문서 4개가 없으면 만든다. 그 밖에는 읽기만 하며, ClouDoc 기능은 실행하지 않는다.
+테스트 폴더와 문서가 없으면 만든다. 그 밖에는 읽기만 하며, ClouDoc 기능은 실행하지 않는다.
 """
 import sys
 
@@ -62,7 +62,7 @@ def check_test_paths():
         return WARNING, f"config_local.py에 입력 필요: {', '.join(empty)}"
     file, folder = require_box(config.TEST_FILE, "TEST_FILE"), require_box(config.TEST_FOLDER, "TEST_FOLDER")
     if not file.is_file():
-        return FAIL, f"테스트 파일이 없음. TEST_FILE이 TEST_FOLDER 안의 테스트문서1~4 중 하나인지 확인하세요: {config.TEST_FILE}"
+        return FAIL, f"테스트 파일이 없음. TEST_FILE이 TEST_FOLDER 안에 있고 TEST_FILE_NAMES 중 하나인지 확인하세요: {config.TEST_FILE}"
     if not folder.is_dir():
         return FAIL, f"테스트 폴더가 없음: {config.TEST_FOLDER}"
     return PASS, f"테스트 파일과 폴더가 존재함: {folder}"

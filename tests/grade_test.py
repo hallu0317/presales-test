@@ -1,6 +1,6 @@
 """문서보안등급 테스트: 파일에 등급을 지정하고, 열 때 취급 권한 알림이 뜨는지 확인한다.
 
-1등급문서.xlsx에는 1등급, 2등급문서.pptx에는 2등급을 지정한다. 일반문서.docx는 등급 없이 두고 알림이 없는지 본다.
+config.py의 GRADE_FILES에 적힌 파일마다 등급을 지정한다. GRADE_PLAIN_NAME은 등급 없이 두고 알림이 없는지 본다.
 창 제목과 요소 이름은 VM의 UI 진단 결과(2026-12-29 15:07)에서 확인했다.
 """
 import re
@@ -13,19 +13,18 @@ from automation.screenshot import wait_settled
 from automation.ui_inspect import visible_windows
 from automation.window_control import DIALOG_CLASS, find_button, is_open, wait_until, window_texts
 from tests.base import PASS, WARNING, Step, StepFailed, require_box
-from tests.common import FileMenuTest
+from tests.common import FileMenuTest, document_windows, windows_of
 
 TEST_NAME = "문서보안등급"
 MENU_PARENT, MENU_ITEM = "파일 관리", "문서 보안등급 설정"
 WINDOW_TITLE = "문서 보안등급 설정"
 WARNING_TITLE = re.compile(r"'(.+)' 보안 문서 열기")
 NO_GRADE = "등급 없음"
-CLOUDOC, OFFICE = ("plusdrive.exe",), ("excel.exe", "powerpnt.exe", "winword.exe")
+CLOUDOC = ("plusdrive.exe",)
 
-# GRADE_FOLDER가 비어 있거나 없으면 테스트 폴더 아래의 '문서보안등급' 폴더를 쓴다.
-FOLDER = getattr(config, "GRADE_FOLDER", "") or str(Path(config.TEST_FOLDER) / "문서보안등급")
-GRADED = (("1등급문서.xlsx", "1등급"), ("2등급문서.pptx", "2등급"))
-PLAIN = "일반문서.docx"
+FOLDER = config.GRADE_FOLDER
+GRADED = tuple((name, grade) for grade, name in config.GRADE_FILES.items())
+PLAIN = config.GRADE_PLAIN_NAME
 FILE_NAMES = (*(name for name, _ in GRADED), PLAIN)
 
 ID_APPLY = "ApplyBtn"
@@ -39,10 +38,6 @@ WATCH = 5               # 일반 문서가 열린 뒤 늦게 뜨는 알림이 �
 BM_CLICK = 0x00F5
 
 
-def windows_of(names) -> list[dict]:
-    return [w for w in visible_windows() if w["exe"].lower().rsplit("\\", 1)[-1] in names]
-
-
 def grade_windows() -> list[int]:
     return [w["handle"] for w in windows_of(CLOUDOC) if w["title"] == WINDOW_TITLE]
 
@@ -50,12 +45,6 @@ def grade_windows() -> list[int]:
 def warning_windows() -> list[dict]:
     """'<등급>' 보안 문서 열기 (취급 권한 알림) 창."""
     return [w for w in windows_of(CLOUDOC) if w["class"] == DIALOG_CLASS and WARNING_TITLE.fullmatch(w["title"])]
-
-
-def document_windows(path: Path) -> list[int]:
-    """path를 연 Office 창. 제목은 '1등급문서.xlsx - Excel' 또는 '1등급문서 - Excel'."""
-    pattern = re.compile(rf"{re.escape(path.stem)}({re.escape(path.suffix)})?(\s.*)?", re.I)
-    return [w["handle"] for w in windows_of(OFFICE) if pattern.fullmatch(w["title"])]
 
 
 class GradeTest(FileMenuTest):
@@ -66,7 +55,7 @@ class GradeTest(FileMenuTest):
         self.old_icon = None        # 등급을 지정하기 전의 파일 아이콘
 
     def steps(self) -> list[Step]:
-        steps = [Step("등급파일준비", f"문서보안등급 폴더에 {', '.join(FILE_NAMES)}가 있음", self.prepare_files)]
+        steps = [Step("등급파일준비", f"{Path(FOLDER).name} 폴더에 {', '.join(FILE_NAMES)}가 있음", self.prepare_files)]
         for name, grade in GRADED:
             steps += [
                 Step(f"메뉴_{grade}", f"{name}의 우클릭 메뉴나 '{MENU_PARENT}' 아래에 '{MENU_ITEM}'이 있음", lambda n=name: self.open_menu(n)),
@@ -245,30 +234,6 @@ class GradeTest(FileMenuTest):
         return PASS, f"파일 아이콘이 {how}"
 
     # --- 파일 열기 ---
-    def double_click(self) -> None:
-        self.select_item()
-        guide_shot.bring_to_front(self.explorer_window)
-        row = self.wait(lambda: guide_shot.find_row(guide_shot.explorer_rows(uia.elements(self.explorer_window)), self.file), 5)
-        if not row:
-            raise StepFailed("파일 선택 실패", f"탐색기에서 {self.file.name}을 찾지 못함")
-        # 이미 선택된 파일의 이름을 누르면 이름 바꾸기가 시작될 수 있어, 이름 왼쪽의 아이콘을 누른다.
-        cells = [c for c in row.children() if c.element_info.automation_id == "System.ItemNameDisplay"]
-        area = row.rectangle()
-        icon = cells[0].rectangle().left - area.left if cells else 0
-        if icon < 10:
-            raise StepFailed("화면 구성 다름", f"{self.file.name}의 아이콘 위치를 읽지 못함")
-        with self.recorder.action("더블클릭", self.file.name):
-            row.double_click_input(coords=(icon // 2, area.height() // 2))
-
-    def close_document(self) -> None:
-        import win32con
-        import win32gui
-        for handle in document_windows(self.file):
-            with self.recorder.action("창 닫기", self.file.name):
-                win32gui.PostMessage(handle, win32con.WM_CLOSE, 0, 0)
-        if not self.wait(lambda: not document_windows(self.file)):
-            raise StepFailed("화면 전환 실패", f"{self.file.name} 창이 닫히지 않음")
-
     def open_graded(self, name: str, grade: str):
         import win32gui
         self.file = self.folder / name
