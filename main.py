@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QDialog, QGridLayout, QG
 import config
 from automation import clipboard, drives, settings_file, ui_inspect
 from automation.recorder import SHOT_FOLDER, duration_text
+from automation.report_window import ReportWindow
 from automation.screenshot import safe_name
 from tests import (batch, capture_block_test, environment_check, export_test, grade_test, link_test, policy_test, report,
                    screen_watermark_test, share_test, version_test, watermark_test, web_link_test)
@@ -406,6 +407,7 @@ class MainWindow(QMainWindow):
         self.titles = {}            # 선택실행: 테스트 → 이름을 적은 마지막 줄
         self.chosen = set()         # 선택실행에서 지난번에 고른 테스트
         self.detail = DetailWindow(self)
+        self.viewer = ReportWindow(self)    # 보고서와 타임라인을 보여 주는 창
 
         # --- 왼쪽: 카테고리별 실행 버튼 ---
         self.notice_box = None      # 기다리는 동안 띄우는 안내 팝업
@@ -752,6 +754,7 @@ class MainWindow(QMainWindow):
         self.launch(worker, f"{name} - 시작")
 
     def launch(self, worker, status):
+        self.viewer.close()     # 테스트하는 화면을 가리거나 캡처에 찍히지 않게 한다.
         self.summary_label.setText("실행 중...")
         self.status_label.setText(status)
         for button in self.start_buttons:
@@ -968,14 +971,10 @@ class MainWindow(QMainWindow):
             Qt.TransformationMode.SmoothTransformation))
 
     def open_report(self):
-        try:
-            os.startfile(self.report)
-        except OSError as error:        # 파일을 지웠거나 html을 여는 프로그램이 없는 경우
-            self.log_view.appendPlainText(f"결과 보고서를 열지 못함: {error}")
-            self.summary_label.setText(f"{self.summary_label.text()}\n결과 보고서를 열지 못했습니다: {self.report}")
+        self.viewer.open(self.report)
 
     def open_timeline(self):
-        os.startfile(self.timeline)
+        self.viewer.open(self.timeline)
 
     def open_evidence(self):
         try:
