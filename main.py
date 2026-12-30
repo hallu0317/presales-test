@@ -30,7 +30,7 @@ CATEGORIES = [
     ("일반 모듈 관리", [("문서링크", "start_link"), ("폴더 공유", "start_share"),
                   ("버전관리 (자동)", "start_version_auto"), ("현재 버전 저장", "start_version_manual"),
                   ("개인정보보호", None)]),
-    ("DiskLock", [("문서반출", "start_export")]),
+    ("DiskLock", [("문서반출", "start_export"), ("웹반출 예외정책", None), ("파일수집", None)]),
     ("DiskLock Plus", [("화면캡처 금지", "start_capture_block"), ("클립보드 복사 제어", "policy:클립보드"),
                        ("프린트 워터마크", "start_watermark"), ("인쇄 제어", "policy:인쇄제어"),
                        ("인쇄 로그", None), ("스크린 워터마크", "start_screen_watermark")]),
