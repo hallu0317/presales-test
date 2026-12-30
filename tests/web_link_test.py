@@ -18,11 +18,8 @@ from tests.link_test import (ID_PASSWORD, MENU_PARENT, PASSWORD_LABEL, POPUP_TIM
 
 TEST_NAME = "대외용 웹링크"
 
-# config.py에 아래 이름이 없으면 오른쪽의 기본값을 쓴다. (이전 config.py도 그대로 사용할 수 있다)
-RECIPIENT = getattr(config, "WEBLINK_RECIPIENT", "계열사직원")
-PASSWORD = getattr(config, "WEBLINK_PASSWORD", config.LINK_PASSWORD)
-FOLDER = getattr(config, "WEBLINK_FOLDER", r"부서문서함\자동화도구테스트\대외용웹링크")
-APPROVAL_METHOD = getattr(config, "APPROVAL_METHOD", "후결재")
+RECIPIENT, PASSWORD = config.WEBLINK_RECIPIENT, config.WEBLINK_PASSWORD
+FOLDER, APPROVAL_METHOD = config.WEBLINK_FOLDER, config.APPROVAL_METHOD
 
 # 결재 화면의 AutomationId
 ID_APPROVER, ID_SEND = "ApproverIDCb", "SendBtn"
@@ -33,6 +30,7 @@ AUTH_BUTTONS = ("확인", "인증", "로그인", "접속", "다음")
 class WebLinkTest(LinkTest):
     link_name = TEST_NAME
     menu_item = "대외용 웹링크 복사"
+    file_setting = "WEBLINK_FILE"
     folder_setting = "WEBLINK_FOLDER"
     auth_items = ((ID_PASSWORD, PASSWORD_LABEL),)
     url_checks = staticmethod(web_link_checks)
@@ -47,7 +45,7 @@ class WebLinkTest(LinkTest):
 
     def steps(self) -> list[Step]:
         return [
-            Step("테스트데이터", "테스트 폴더와 문서 4개가 준비됨", test_data.prepare),
+            Step("테스트데이터", "테스트 폴더와 문서가 준비됨", test_data.prepare),
             Step("저장폴더", f"다운로드할 폴더가 준비됨: {FOLDER}", self.check_settings),
             Step("파일선택", "탐색기에서 테스트 파일만 선택됨", self.select_file),
             Step("링크공유메뉴", f"우클릭 메뉴나 '{MENU_PARENT}' 아래에 '{self.menu_item}'가 있음", self.open_menu),

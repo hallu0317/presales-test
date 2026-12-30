@@ -8,7 +8,6 @@ import ctypes
 import re
 import time
 from datetime import datetime, timedelta
-from pathlib import Path
 from types import SimpleNamespace
 
 from PIL import ImageChops, ImageFilter, ImageGrab
@@ -23,11 +22,10 @@ from tests.common import FileMenuTest
 AUTO_NAME, MANUAL_NAME = "버전관리 (자동)", "현재 버전 저장"
 MENU_PARENT, MENU_LIST, MENU_SAVE = "파일 관리", "버전 관리", "현재 버전 저장"
 
-# config.py에 아래 이름이 없으면 오른쪽의 기본값을 쓴다. (이전 config.py도 그대로 사용할 수 있다)
-FILE = getattr(config, "VERSION_FILE", "") or str(Path(config.TEST_FOLDER) / "버전관리" / "버전관리_테스트파일.xlsx")
-WAIT_MINUTES = getattr(config, "VERSION_WAIT_MINUTES", 10)      # 자동 버전이 목록에 나타나기까지 기다릴 시간(분)
+FILE = config.VERSION_FILE
+WAIT_MINUTES = config.VERSION_WAIT_MINUTES      # 자동 버전이 목록에 나타나기까지 기다릴 시간(분)
 # 테스트 선택실행에서는 이 시간(분) 동안 다른 테스트를 먼저 진행하고, 지나면 이어서 확인한다.
-RESUME_MINUTES = max(WAIT_MINUTES, getattr(config, "VERSION_RESUME_MINUTES", 15))
+RESUME_MINUTES = max(WAIT_MINUTES, config.VERSION_RESUME_MINUTES)
 EXTRA_MINUTES = 10      # 그래도 없으면 더 기다려 보는 시간(분). 서버가 10분마다 한꺼번에 반영하기 때문이다.
 RETRY_SECONDS = 60      # 더 기다리는 동안 목록을 다시 열어 보는 간격(초)
 NOTICE_SECONDS = 10     # 확인을 시작하기 몇 초 전에 마우스를 놓으라고 알릴지

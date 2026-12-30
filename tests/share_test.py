@@ -86,8 +86,8 @@ class ShareTest(FileMenuTest):
 
     def steps(self) -> list[Step]:
         return [
-            Step("테스트데이터", "테스트 폴더와 문서 4개가 준비됨", test_data.prepare),
-            Step("공유폴더준비", "공유할 폴더에 테스트 문서 4개만 있음", self.prepare_folder),
+            Step("테스트데이터", "테스트 폴더와 문서가 준비됨", test_data.prepare),
+            Step("공유폴더준비", "공유할 폴더에 테스트 문서만 있음", self.prepare_folder),
             Step("폴더선택", "탐색기에서 공유할 폴더만 선택됨", self.select_file),
             Step("공유메뉴", f"우클릭 메뉴나 '{MENU_PARENT}' 아래에 '{MENU_ITEM}'이 있음", self.open_menu),
             Step("공유설정화면", "공유하지 않은 상태의 공유 설정 창이 열림", self.open_dialog),
@@ -98,7 +98,7 @@ class ShareTest(FileMenuTest):
             Step("공유적용", "확인 창에서 [예]를 누르면 오류 없이 창이 닫힘", self.apply),
             Step("아이콘확인", "공유 직후 폴더의 아이콘이 바뀜", self.check_icon),
             Step("공유문서함", f"{self.shared.parent}에 '{SHARE_NAME}' 폴더가 보임", self.open_share_box),
-            Step("공유파일확인", "공유된 폴더 안에 테스트 문서 4개가 모두 있음", self.check_files),
+            Step("공유파일확인", "공유된 폴더 안에 테스트 문서가 모두 있음", self.check_files),
             Step("아이콘재확인", "공유문서함을 연 뒤에는 공유한 폴더의 아이콘이 바뀌어 있음", self.recheck_icon),
         ]
 

@@ -1,4 +1,4 @@
-"""테스트 데이터 준비: 테스트 폴더와 문서 4개를 만든다.
+"""테스트 데이터 준비: 테스트 폴더와 문서(config.py의 TEST_FILE_NAMES)를 만든다.
 
 여러 번 실행해도 결과가 같다. 이미 있는 폴더와 파일은 열거나 바꾸지 않고 건너뛴다.
 환경 점검과 각 테스트의 첫 단계에서 자동으로 실행된다.
@@ -9,7 +9,8 @@ from pathlib import Path
 import config
 from tests.base import PASS, WARNING, Step, StepFailed, require_box
 
-FILE_NAMES = ("테스트문서1.xlsx", "테스트문서2.pptx", "테스트문서3.docx", "테스트문서4.txt")
+FILE_NAMES = tuple(config.TEST_FILE_NAMES)
+SUPPORTED = (".xlsx", ".pptx", ".docx", ".txt")      # 만들 수 있는 문서 종류
 
 
 def write_document(path: Path, text: str) -> None:
@@ -51,6 +52,8 @@ def read_document(path: Path) -> str:
 
 def create_file(path: Path) -> None:
     """내 PC의 임시 폴더에서 만들고 확인한 뒤, 완성된 파일만 ClouDoc 드라이브에 쓴다."""
+    if path.suffix not in SUPPORTED:
+        raise StepFailed("설정 오류", f"만들 수 없는 종류의 파일: {path.name}. 확장자는 {', '.join(SUPPORTED)} 중 하나여야 함")
     with tempfile.TemporaryDirectory() as temp:
         draft = Path(temp) / path.name
         write_document(draft, path.name)
@@ -69,7 +72,7 @@ def create_file(path: Path) -> None:
 
 
 def prepare():
-    """폴더와 파일 4개를 준비하고 (판정, 설명)을 돌려준다. 테스트 단계로도 사용한다."""
+    """폴더와 문서를 준비하고 (판정, 설명)을 돌려준다. 테스트 단계로도 사용한다."""
     folder = require_box(config.TEST_FOLDER, "TEST_FOLDER")
     created, skipped = [], []
     (skipped if folder.is_dir() else created).append("폴더")
@@ -89,4 +92,4 @@ def prepare():
 
 
 def build_steps() -> list[Step]:
-    return [Step("테스트데이터", "테스트 폴더와 문서 4개가 준비됨", prepare)]
+    return [Step("테스트데이터", "테스트 폴더와 문서가 준비됨", prepare)]

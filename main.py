@@ -437,14 +437,14 @@ class MainWindow(QMainWindow):
         self.confirm_and_start(
             export_test, "실제 반출 신청이 ClouDoc 서버에 등록됩니다.",
             f"승인권자: {config.APPROVER_ID or '(미입력)'}\n결재방법: {export_test.APPROVAL_METHOD}",
-            "신청 후 확인 팝업이 뜨면 직접 눌러 주세요.")
+            "신청 후 확인 팝업이 뜨면 직접 눌러 주세요.", f"파일: {drives.show(config.EXPORT_FILE)}")
 
     def start_link(self):
         self.confirm_and_start(
             link_test, "실제 문서링크가 ClouDoc 서버에 생성되고, Edge로 접속해 문서를 내려받습니다.",
             f"받는 사람: {config.LINK_RECIPIENT}\n인증: 에이전트 로그인, 패스워드\n"
             f"저장 폴더: {drives.show(config.DOWNLOAD_FOLDER)}",
-            "클립보드의 내용이 바뀝니다.")
+            "클립보드의 내용이 바뀝니다.", f"파일: {drives.show(config.LINK_FILE)}")
 
     def start_web_link(self):
         self.confirm_and_start(
@@ -453,7 +453,7 @@ class MainWindow(QMainWindow):
             f"받는 사람: {web_link_test.RECIPIENT}\n인증: 패스워드\n"
             f"승인권자: {config.APPROVER_ID or '(미입력)'}\n결재방법: {web_link_test.APPROVAL_METHOD}\n"
             f"저장 폴더: {drives.show(web_link_test.FOLDER)}",
-            "클립보드의 내용이 바뀝니다.")
+            "클립보드의 내용이 바뀝니다.", f"파일: {drives.show(config.WEBLINK_FILE)}")
 
     def start_share(self):
         self.confirm_and_start(
@@ -473,8 +473,9 @@ class MainWindow(QMainWindow):
     def start_watermark(self):
         self.confirm_and_start(
             watermark_test, f"테스트 파일을 Excel에서 {watermark_test.PRINTER}로 인쇄하고, PDF에 워터마크가 있는지 확인합니다.",
-            f"저장 위치: {drives.show(watermark_test.FOLDER)}\\{watermark_test.PDF_NAME}",
-            "이전에 저장한 같은 이름의 PDF는 새 파일로 바뀝니다. 테스트 파일이 열려 있으면 닫아 주세요.")
+            f"저장 위치: {drives.show(watermark_test.PDF_FILE)}",
+            "이전에 저장한 같은 이름의 PDF는 새 파일로 바뀝니다. 테스트 파일이 열려 있으면 닫아 주세요.",
+            f"파일: {drives.show(config.WATERMARK_SOURCE_FILE)}")
 
     def start_version_auto(self):
         minutes = version_test.WAIT_MINUTES
@@ -514,12 +515,12 @@ class MainWindow(QMainWindow):
             # 항목끼리 독립적이라 하나가 실패해도 계속한다. 화면 감시는 캡처금지 판정을 흐릴 수 있어 끈다.
             self.start_test(title, steps, stop_on_fail=False, stop_event=stop_event)
 
-    def confirm_and_start(self, module, effect, details, note, target=""):
+    def confirm_and_start(self, module, effect, details, note, target):
         """서버에 영향을 주는 테스트는 내용을 보여 주고 확인을 받은 뒤 시작한다."""
         answer = QMessageBox.warning(
             self, module.TEST_NAME,
             f"{effect}\n\n서버(설정값): {config.SERVER_URL or '(미입력)'}\n"
-            f"{target or '파일: ' + drives.show(config.TEST_FILE)}\n{details}\n\n"
+            f"{target}\n{details}\n\n"
             f"실행 중에는 마우스와 키보드를 사용하지 마세요.\n{note}",
             QMessageBox.StandardButton.Ok | QMessageBox.StandardButton.Cancel,
             QMessageBox.StandardButton.Cancel)

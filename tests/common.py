@@ -44,11 +44,12 @@ def close_window(handle: int) -> None:
 class FileMenuTest:
     timeout = TIMEOUT
     item_kind = "파일"      # 캡처 설명에 쓰는 말
+    file_setting = "TEST_FILE"      # 테스트할 파일을 적는 config.py의 이름
 
     def __init__(self, stop_event, get_run):
         self.stop_event = stop_event
         self.get_run = get_run          # 실행 중인 TestRun을 돌려주는 함수
-        self.file = drives.resolve(config.TEST_FILE)
+        self.file = drives.resolve(getattr(config, self.file_setting))
         self.explorer_window = None
 
     @property
@@ -60,9 +61,9 @@ class FileMenuTest:
 
     # --- 파일 선택과 우클릭 메뉴 ---
     def select_file(self):
-        self.file = require_box(config.TEST_FILE, "TEST_FILE")
+        self.file = require_box(getattr(config, self.file_setting), self.file_setting)
         if not self.file.is_file():
-            raise StepFailed("테스트 파일 없음", f"config_local.py의 TEST_FILE을 확인하세요: {self.file}")
+            raise StepFailed("테스트 파일 없음", f"config_local.py의 {self.file_setting}을 확인하세요: {self.file}")
         self.select_item()
         return PASS, f"선택됨: {self.file}"
 

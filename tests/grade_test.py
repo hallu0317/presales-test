@@ -1,6 +1,6 @@
 """문서보안등급 테스트: 파일에 등급을 지정하고, 열 때 취급 권한 알림이 뜨는지 확인한다.
 
-1등급문서.xlsx에는 1등급, 2등급문서.pptx에는 2등급을 지정한다. 일반문서.docx는 등급 없이 두고 알림이 없는지 본다.
+config.py의 GRADE_FILES에 적힌 파일마다 등급을 지정한다. GRADE_PLAIN_NAME은 등급 없이 두고 알림이 없는지 본다.
 창 제목과 요소 이름은 VM의 UI 진단 결과(2026-12-29 15:07)에서 확인했다.
 """
 import re
@@ -22,10 +22,9 @@ WARNING_TITLE = re.compile(r"'(.+)' 보안 문서 열기")
 NO_GRADE = "등급 없음"
 CLOUDOC = ("plusdrive.exe",)
 
-# GRADE_FOLDER가 비어 있거나 없으면 테스트 폴더 아래의 '문서보안등급' 폴더를 쓴다.
-FOLDER = getattr(config, "GRADE_FOLDER", "") or str(Path(config.TEST_FOLDER) / "문서보안등급")
-GRADED = (("1등급문서.xlsx", "1등급"), ("2등급문서.pptx", "2등급"))
-PLAIN = "일반문서.docx"
+FOLDER = config.GRADE_FOLDER
+GRADED = tuple((name, grade) for grade, name in config.GRADE_FILES.items())
+PLAIN = config.GRADE_PLAIN_NAME
 FILE_NAMES = (*(name for name, _ in GRADED), PLAIN)
 
 ID_APPLY = "ApplyBtn"
@@ -56,7 +55,7 @@ class GradeTest(FileMenuTest):
         self.old_icon = None        # 등급을 지정하기 전의 파일 아이콘
 
     def steps(self) -> list[Step]:
-        steps = [Step("등급파일준비", f"문서보안등급 폴더에 {', '.join(FILE_NAMES)}가 있음", self.prepare_files)]
+        steps = [Step("등급파일준비", f"{Path(FOLDER).name} 폴더에 {', '.join(FILE_NAMES)}가 있음", self.prepare_files)]
         for name, grade in GRADED:
             steps += [
                 Step(f"메뉴_{grade}", f"{name}의 우클릭 메뉴나 '{MENU_PARENT}' 아래에 '{MENU_ITEM}'이 있음", lambda n=name: self.open_menu(n)),

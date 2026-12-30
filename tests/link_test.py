@@ -45,6 +45,7 @@ class LinkTest(FileMenuTest):
     # 대외용 웹링크 테스트(web_link_test.py)가 이 클래스를 이어받아 다른 값으로 바꾼다.
     link_name = TEST_NAME
     menu_item = MENU_ITEM
+    file_setting = "LINK_FILE"
     folder_setting = "DOWNLOAD_FOLDER"          # 다운로드 폴더를 적는 config.py의 이름
     auth_items = ((ID_LOGIN, LOGIN_LABEL), (ID_PASSWORD, PASSWORD_LABEL))   # 체크할 인증 방식
     url_checks = staticmethod(format_checks)    # URL 형식 검사
@@ -69,7 +70,7 @@ class LinkTest(FileMenuTest):
 
     def steps(self) -> list[Step]:
         return [
-            Step("테스트데이터", "테스트 폴더와 문서 4개가 준비됨", test_data.prepare),
+            Step("테스트데이터", "테스트 폴더와 문서가 준비됨", test_data.prepare),
             Step("파일선택", "탐색기에서 테스트 파일만 선택됨", self.select_file),
             Step("링크공유메뉴", f"우클릭 메뉴나 '{MENU_PARENT}' 아래에 '{self.menu_item}'가 있음", self.open_menu),
             Step("문서링크화면", f"받는 사람 선택 화면에 '{self.recipient_name}'이 있음", self.open_window),

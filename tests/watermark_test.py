@@ -6,12 +6,13 @@
 import re
 import time
 from datetime import datetime, timedelta
-from pathlib import Path
+from pathlib import PureWindowsPath
 
 import config
 from automation import drives, guide_shot, pdf_page, uia
 from automation.edge import Edge
 from automation.screenshot import wait_settled
+from automation.explorer import same_path
 from automation.ui_inspect import visible_windows
 from automation.window_control import DIALOG_CLASS, find_button, find_dialogs, is_open, window_texts
 from tests.base import FAIL, PASS, WARNING, Step, StepFailed, require_box
@@ -19,13 +20,13 @@ from tests.common import FileMenuTest, close_window, document_windows, windows_o
 
 TEST_NAME = "프린트 워터마크"
 PRINTER = "Microsoft Print to PDF"
-FOLDER = str(Path(config.TEST_FOLDER) / "프린트워터마크")
-PDF_NAME = "워터마크테스트문서.pdf"
+PDF_FILE = config.WATERMARK_FILE
+PDF_NAME, FOLDER_NAME = PureWindowsPath(PDF_FILE).name, PureWindowsPath(PDF_FILE).parent.name
 
 EXCEL = "excel.exe"
 ID_FILE_TAB, ID_PRINT_PANEL = "FileTabButton", "GroupPrintSettings"
 SAVE_TITLE, PRINTING_TITLE = "다음 이름으로 프린터 출력 저장", "인쇄 중"
-ID_NAME, ID_SAVE, ID_CANCEL = 1001, 1, 2      # 저장 창의 파일 이름 칸, [저장], [취소]
+ID_NAME, ID_SAVE, ID_CANCEL = 1001, 1, 2      # 저장 창의 파일 이름 칸(주소 표시줄도 같은 번호), [저장], [취소]
 BM_CLICK = 0x00F5
 
 OPEN_TIMEOUT = 60       # 문서가 열리기를 기다리는 최대 시간(초)
@@ -66,9 +67,11 @@ def check_text(page, account: str, days) -> tuple[str, str, tuple | None]:
 
 
 class WatermarkTest(FileMenuTest):
+    file_setting = "WATERMARK_SOURCE_FILE"
+
     def __init__(self, stop_event, get_run):
         super().__init__(stop_event, get_run)
-        self.pdf = drives.resolve(FOLDER) / PDF_NAME
+        self.pdf = drives.resolve(PDF_FILE)
         self.window = 0         # 테스트가 연 문서의 Excel 창
         self.edge = None
         self.printed_at = datetime.now()
@@ -78,7 +81,7 @@ class WatermarkTest(FileMenuTest):
             Step("파일실행", "테스트 파일이 Excel에서 열림", self.open_file),
             Step("인쇄화면", "파일 → 인쇄 화면이 표시됨", self.open_print),
             Step("프린터선택", f"프린터 목록에서 {PRINTER}가 선택됨", self.choose_printer),
-            Step("PDF저장", f"인쇄한 결과가 프린트워터마크 폴더에 {PDF_NAME}로 저장됨", self.save_pdf),
+            Step("PDF저장", f"저장 창에서 {FOLDER_NAME} 폴더를 선택하고 {PDF_NAME}로 저장됨", self.save_pdf),
             Step("엑셀종료", "테스트가 연 Excel 문서가 닫힘", self.close_excel),
             Step("PDF열기", f"{PDF_NAME}가 Edge에서 열림", self.open_pdf),
             Step("워터마크확인", "가운데에 Cloudoc 이미지, 좌측 하단에 텍스트가 있음", self.check_watermark),
@@ -115,10 +118,12 @@ class WatermarkTest(FileMenuTest):
 
     # --- 1. 파일 실행 ---
     def open_file(self):
-        self.file = require_box(config.TEST_FILE, "TEST_FILE")
-        self.pdf = require_box(FOLDER, "TEST_FOLDER") / PDF_NAME
+        self.file = require_box(getattr(config, self.file_setting), self.file_setting)
+        self.pdf = require_box(PDF_FILE, "WATERMARK_FILE")
         if self.file.suffix.lower() != ".xlsx" or not self.file.is_file():
-            raise StepFailed("테스트 파일 없음", f"config_local.py의 TEST_FILE에 있는 xlsx 파일이 필요함: {self.file}")
+            raise StepFailed("테스트 파일 없음", f"config_local.py의 {self.file_setting}에 있는 xlsx 파일이 필요함: {self.file}")
+        if self.pdf.suffix.lower() != ".pdf":
+            raise StepFailed("설정 오류", f"WATERMARK_FILE은 pdf 파일이어야 함: {self.pdf}")
         if document_windows(self.file) or find_dialogs(SAVE_TITLE, EXCEL):
             raise StepFailed("창 중복", f"{self.file.name} 또는 '{SAVE_TITLE}' 창이 이미 열려 있음. 닫고 다시 실행하세요")
         try:
@@ -175,19 +180,55 @@ class WatermarkTest(FileMenuTest):
     def save_dialog(self) -> int:
         return uia.only(find_dialogs(SAVE_TITLE, EXCEL)) or 0
 
-    def dialog_item(self, dialog: int, control_id: int, class_name: str) -> int | None:
-        """저장 창의 컨트롤. 주소 표시줄도 번호가 같으므로 종류까지 확인한다."""
+    @staticmethod
+    def controls(dialog: int, class_name: str) -> list[int]:
+        """저장 창에서 화면에 보이는 class_name 종류의 컨트롤들."""
         import win32gui
         found = []
 
         def collect(handle, _):
-            if (win32gui.GetDlgCtrlID(handle) == control_id and win32gui.GetClassName(handle) == class_name
-                    and win32gui.IsWindowVisible(handle)):
+            if win32gui.GetClassName(handle) == class_name and win32gui.IsWindowVisible(handle):
                 found.append(handle)
             return True
 
         win32gui.EnumChildWindows(dialog, collect, None)
-        return uia.only(found)
+        return found
+
+    def dialog_item(self, dialog: int, control_id: int, class_name: str) -> int | None:
+        """저장 창의 컨트롤. 주소 표시줄도 번호가 같으므로 종류까지 확인한다."""
+        import win32gui
+        return uia.only([h for h in self.controls(dialog, class_name) if win32gui.GetDlgCtrlID(h) == control_id])
+
+    @staticmethod
+    def address_bar(dialog: int):
+        """저장 창 위쪽의 주소 표시줄. 이름은 '주소: Y:\\자동화도구테스트' 형태이다."""
+        return uia.only([b for b in uia.elements(dialog, "ToolBar") if b.element_info.automation_id == str(ID_NAME)])
+
+    def choose_folder(self, dialog: int) -> None:
+        """저장 창의 주소 표시줄로 저장할 폴더를 연다. 파일 이름 칸에는 경로를 넣지 않는다."""
+        import win32con
+        import win32gui
+        from pywinauto.keyboard import send_keys
+
+        def shown():
+            bar = self.address_bar(dialog)
+            return bool(bar) and same_path(uia.name_of(bar).partition(": ")[2], self.pdf.parent)
+
+        if shown():
+            return
+        before = self.controls(dialog, "Edit")
+        guide_shot.bring_to_front(dialog)
+        send_keys("%d")         # Alt+D: 주소 표시줄을 입력 칸으로 바꾼다.
+        box = self.wait(lambda: uia.only([h for h in self.controls(dialog, "Edit") if h not in before]), 5)
+        if not box:
+            raise StepFailed("화면 구성 다름", "저장 창의 주소 표시줄에 입력할 수 없음")
+        with self.recorder.action("폴더 선택", str(self.pdf.parent)):
+            win32gui.SendMessage(box, win32con.WM_SETTEXT, 0, str(self.pdf.parent))
+            if not guide_shot.in_front(dialog):
+                raise StepFailed("창 조작 실패", "저장 창이 맨 앞에 있지 않아 폴더를 선택하지 않음")
+            send_keys("{ENTER}")
+        if not self.wait(shown):
+            raise StepFailed("폴더 선택 실패", f"저장 창이 {self.pdf.parent} 폴더로 이동하지 않음")
 
     def finished(self) -> bool:
         """PDF가 끝까지 쓰였는지. 이전 실행의 파일과 헷갈리지 않게 시각도 본다."""
@@ -215,11 +256,13 @@ class WatermarkTest(FileMenuTest):
         save = self.dialog_item(dialog, ID_SAVE, "Button")
         if not name or not save:
             raise StepFailed("화면 구성 다름", "저장 창에서 파일 이름 칸이나 [저장]을 찾지 못함")
-        with self.recorder.action("입력", f"파일 이름: {self.pdf}"):
-            win32gui.SendMessage(name, win32con.WM_SETTEXT, 0, str(self.pdf))
-        if uia.window(name).iface_value.CurrentValue != str(self.pdf):
-            raise StepFailed("입력 실패", "파일 이름 칸의 내용이 저장할 경로와 다름")
-        self.shoot_window(f"저장할 폴더와 파일 이름({PDF_NAME})을 입력하고 [저장] 버튼을 누릅니다.", dialog, name, save)
+        self.choose_folder(dialog)
+        with self.recorder.action("입력", f"파일 이름: {self.pdf.name}"):
+            win32gui.SendMessage(name, win32con.WM_SETTEXT, 0, self.pdf.name)
+        if uia.window(name).iface_value.CurrentValue != self.pdf.name:
+            raise StepFailed("입력 실패", "파일 이름 칸의 내용이 저장할 이름과 다름")
+        self.shoot_window(f"{FOLDER_NAME} 폴더를 선택하고 파일 이름({PDF_NAME})을 입력한 뒤 [저장] 버튼을 누릅니다.",
+                          dialog, self.address_bar(dialog), name, save)
         existed = self.pdf.exists()
         self.printed_at = datetime.now()
         with self.recorder.action("클릭", "저장"):

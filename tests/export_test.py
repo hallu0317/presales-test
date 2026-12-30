@@ -23,10 +23,9 @@ DIALOG_TITLE = MENU_NAME = "반출 신청"
 # VM의 UI 진단 결과(2026-12-28, Windows 10)에서 확인한 컨트롤 ID
 ID_APPROVER, ID_FILE_LIST, ID_SUBMIT = 9310, 9108, 1
 
-# config.py에 값이 없는 이전 설정 파일도 그대로 쓸 수 있게 기본값을 둔다.
-APPROVAL_METHOD = getattr(config, "APPROVAL_METHOD", "후결재")
+APPROVAL_METHOD = config.APPROVAL_METHOD
 # 반출함은 신청한 파일과 같은 문서함에 생긴다. (부서문서함에서 신청하면 부서문서함\DOC_EXPORT)
-EXPORT_BOX = getattr(config, "EXPORT_BOX", drives.split(config.TEST_FILE)[0] + r"\DOC_EXPORT")
+EXPORT_BOX = config.EXPORT_BOX
 # 반출함 폴더 이름 형식. 예: 2026-12-28[17.28.56]
 FOLDER_PATTERN = re.compile(r"\d{4}-\d{2}-\d{2}\[\d{2}\.\d{2}\.\d{2}\]")
 CLOCK_TOLERANCE = timedelta(minutes=5)  # 서버와 PC의 시계 차이 허용 범위
@@ -40,6 +39,8 @@ BM_GETCHECK, BM_CLICK = 0x00F0, 0x00F5
 
 
 class ExportTest(FileMenuTest):
+    file_setting = "EXPORT_FILE"
+
     def __init__(self, stop_event, get_run):
         super().__init__(stop_event, get_run)
         self.dialog = None
@@ -52,7 +53,7 @@ class ExportTest(FileMenuTest):
 
     def steps(self) -> list[Step]:
         return [
-            Step("테스트데이터", "테스트 폴더와 문서 4개가 준비됨", test_data.prepare),
+            Step("테스트데이터", "테스트 폴더와 문서가 준비됨", test_data.prepare),
             Step("파일선택", "탐색기에서 테스트 파일만 선택됨", self.select_file),
             Step("우클릭메뉴", "우클릭 메뉴에 '반출 신청'이 있음", self.open_menu),
             Step("반출신청화면", "신청 창의 반출 목록에 테스트 파일만 있음", self.open_dialog),

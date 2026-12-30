@@ -19,46 +19,72 @@ SERVER_URL = ""
 REQUESTER_ID = ""     # 신청자 테스트 계정 ID (ClouDoc에 로그인한 계정)
 APPROVER_ID = ""      # 승인권자 테스트 계정 ID
 
-# --- 2. 테스트 파일과 폴더 ---
-# 드라이브 문자(Y: 등)는 PC마다 다르므로, 탐색기에 보이는 문서함 이름으로 적습니다. 문자는 자동으로 찾습니다.
-# ClouDoc 기능은 부서문서함(또는 전사문서함)과 개인문서함에서만 동작합니다.
-# '부서문서함'이라고 적어도 이 PC에 '전사문서함'만 있으면 그것을 사용합니다. (반대도 같음)
-# 경로 앞의 r은 지우지 마세요. 고객사 운영 데이터가 아닌 테스트 전용 파일만 지정하세요.
-# 폴더와 테스트문서1~4는 없으면 자동으로 만들어지고, 이미 있으면 그대로 사용합니다.
+# --- 2. 기능별 테스트 경로와 파일 이름 ---
+# 아래 값은 여기(팀 전체) 또는 config_local.py(내 PC만)에서 바꿀 수 있습니다. 같은 이름이면 config_local.py가 우선합니다.
+#
+# 적는 법
+# - 드라이브 문자(Y: 등)는 PC마다 다르므로, 탐색기에 보이는 문서함 이름으로 적습니다. 문자는 자동으로 찾습니다.
+# - {TEST_FOLDER}, {TEST_FILE}은 그 설정의 값으로 바뀝니다. TEST_FOLDER만 바꿔도 나머지가 따라갑니다.
+# - 경로 앞의 r은 지우지 마세요. 고객사 운영 데이터가 아닌 테스트 전용 파일만 지정하세요.
+# - ClouDoc 기능은 부서문서함(또는 전사문서함)과 개인문서함에서만 동작합니다.
+#   '부서문서함'이라고 적어도 이 PC에 '전사문서함'만 있으면 그것을 사용합니다. (반대도 같음)
+
+# 공통. 폴더와 문서는 없으면 자동으로 만들어지고, 이미 있으면 그대로 사용합니다.
 TEST_FOLDER = r"부서문서함\자동화도구테스트"
-TEST_FILE = r"부서문서함\자동화도구테스트\테스트문서1.xlsx"
+TEST_FILE_NAMES = ["테스트문서1.xlsx", "테스트문서2.pptx", "테스트문서3.docx", "테스트문서4.txt"]     # TEST_FOLDER에 만들 문서
+TEST_FILE = r"{TEST_FOLDER}\테스트문서1.xlsx"      # 기본 테스트 파일. TEST_FILE_NAMES 중 하나
+
+# 문서반출
+EXPORT_FILE = r"{TEST_FILE}"                        # 반출을 신청할 파일
+EXPORT_BOX = r"부서문서함\DOC_EXPORT"               # 반출이 끝나면 새 폴더가 생기는 반출함. EXPORT_FILE과 같은 문서함에 생깁니다.
+
+# 문서링크
+LINK_FILE = r"{TEST_FILE}"                          # 링크를 만들 파일
+DOWNLOAD_FOLDER = r"{TEST_FOLDER}\문서링크"         # 링크로 내려받은 파일을 저장할 폴더
+
+# 대외용 웹링크
+WEBLINK_FILE = r"{TEST_FILE}"                       # 링크를 만들 파일
+WEBLINK_FOLDER = r"{TEST_FOLDER}\대외용웹링크"      # 링크로 내려받은 파일을 저장할 폴더
+
+# 폴더 공유
+SHARE_FOLDER = r"{TEST_FOLDER}\공유폴더"            # 공유할 폴더. 없으면 만들고 TEST_FILE_NAMES의 문서를 복사합니다.
+# 공유한 폴더가 나타나는 위치. 전사문서함의 폴더를 공유하면 공유문서함\전사문서함에서 자동으로 찾습니다.
+SHARE_BOX = r"공유문서함\부서문서함"
+
+# 문서보안등급
+GRADE_FOLDER = r"{TEST_FOLDER}\문서보안등급"        # 예시 파일을 둘 폴더
+GRADE_FILES = {"1등급": "1등급문서.xlsx", "2등급": "2등급문서.pptx"}      # 지정할 등급: 파일 이름. 등급은 서버에 있는 이름
+GRADE_PLAIN_NAME = "일반문서.docx"                  # 등급을 지정하지 않는 파일 이름
+
+# 버전관리 (자동), 현재 버전 저장
+VERSION_FILE = r"{TEST_FOLDER}\버전관리\버전관리_테스트파일.xlsx"        # 수정할 xlsx 파일. 다른 기능과 다른 파일이어야 합니다.
+
+# 프린트 워터마크
+WATERMARK_SOURCE_FILE = r"{TEST_FILE}"              # 인쇄할 xlsx 파일
+WATERMARK_FILE = r"{TEST_FOLDER}\프린트워터마크\워터마크테스트문서.pdf"      # 인쇄한 결과를 저장할 PDF
 
 # --- 3. 반출 신청 설정 ---
 APPROVAL_METHOD = "후결재"          # "선결재" 또는 "후결재" (신청 창에 표시된 이름)
-EXPORT_BOX = r"부서문서함\DOC_EXPORT"       # 반출이 끝나면 새 폴더가 생기는 반출함. TEST_FILE과 같은 문서함에 생깁니다.
 
 # --- 4. 문서링크 설정 ---
 LINK_RECIPIENT = "내부직원"         # 받는 사람 (문서링크 창에 표시된 이름)
 # 테스트 링크에만 쓰는 암호입니다. 실제로 쓰는 비밀번호를 적지 마세요.
 LINK_PASSWORD = ""
-DOWNLOAD_FOLDER = r"부서문서함\자동화도구테스트\문서링크"   # 링크로 내려받은 파일을 저장할 폴더
 
 # --- 5. 대외용 웹링크 설정 ---
 # 승인권자와 결재방법은 위의 APPROVER_ID, APPROVAL_METHOD를 함께 사용합니다.
 WEBLINK_RECIPIENT = "계열사직원"    # 받는 사람 (대외용 웹링크 창에 표시된 이름)
 # 테스트 링크에만 쓰는 암호입니다. 실제로 쓰는 비밀번호를 적지 마세요.
 WEBLINK_PASSWORD = ""
-WEBLINK_FOLDER = r"부서문서함\자동화도구테스트\대외용웹링크"   # 링크로 내려받은 파일을 저장할 폴더
 
 # --- 6. 폴더 공유 설정 ---
 # 공유 대상은 신청자(REQUESTER_ID)와 승인권자(APPROVER_ID)입니다. 부서를 펼치지 않고 이름으로 검색해 추가합니다.
-SHARE_FOLDER = r"부서문서함\자동화도구테스트\공유폴더"     # 공유할 폴더. 없으면 만들고 테스트문서 4개를 복사합니다.
 SHARE_NAME = "공유폴더테스트"       # 공유 이름
 # 사용자 선택 창에서 검색할 이름. 신청자, 승인권자 순서이며 ClouDoc에 등록된 사용자 이름과 같아야 합니다.
 # 검색 결과의 계정 ID가 REQUESTER_ID, APPROVER_ID와 같은 사용자만 추가합니다.
 SHARE_SEARCH_NAMES = ["신청자", "승인권자"]
-# 공유한 폴더가 나타나는 위치. 전사문서함의 폴더를 공유하면 공유문서함\전사문서함에서 자동으로 찾습니다.
-SHARE_BOX = r"공유문서함\부서문서함"
 
-# --- 7. 문서보안등급, 버전관리 설정 ---
-# 두 값은 비워 두면 TEST_FOLDER 안의 '문서보안등급', '버전관리' 폴더를 자동으로 사용합니다.
-GRADE_FOLDER = ""       # 문서보안등급 예시 파일을 둘 폴더
-VERSION_FILE = ""       # 버전관리에 사용할 xlsx 파일
+# --- 7. 버전관리 설정 ---
 VERSION_WAIT_MINUTES = 10       # [버전관리 (자동)] 버튼으로 하나만 실행할 때, 저장한 뒤 확인하기까지 기다릴 시간(분)
 VERSION_RESUME_MINUTES = 15     # [테스트 선택실행]에서 저장한 뒤 다른 테스트를 먼저 진행할 시간(분)
 
@@ -77,8 +103,19 @@ CAPTURE_ALL_SCREENS = False
 CLOUDOC_PROCESS = "PlusDrive.exe"
 
 # --- 10. 내 PC 설정 적용 (항상 파일 맨 끝에 두세요) ---
+_PATHS = [name for name, value in globals().items() if isinstance(value, str) and name.endswith(("_FOLDER", "_FILE", "_BOX"))]
+_DEFAULTS = {name: globals()[name] for name in _PATHS if name not in ("TEST_FOLDER", "TEST_FILE")}
 try:
     from config_local import *  # noqa: F401,F403
 except ModuleNotFoundError as error:
     if error.name != "config_local":
         raise
+
+if not (isinstance(TEST_FILE_NAMES, (list, tuple)) and TEST_FILE_NAMES and all(isinstance(n, str) for n in TEST_FILE_NAMES)):
+    raise SystemExit('설정 오류: TEST_FILE_NAMES는 ["문서1.xlsx", "문서2.docx"]처럼 적어야 합니다.')
+if not (isinstance(GRADE_FILES, dict) and GRADE_FILES and all(isinstance(n, str) for n in GRADE_FILES.values())):
+    raise SystemExit('설정 오류: GRADE_FILES는 {"1등급": "파일이름.xlsx"}처럼 적어야 합니다.')
+for _name in _PATHS:    # TEST_FOLDER, TEST_FILE이 위에 있어 먼저 정해진다.
+    if _name in _DEFAULTS and not str(globals()[_name]).strip():      # 비워 두면 기본값을 쓴다.
+        globals()[_name] = _DEFAULTS[_name]
+    globals()[_name] = str(globals()[_name]).replace("{TEST_FOLDER}", TEST_FOLDER).replace("{TEST_FILE}", TEST_FILE)
