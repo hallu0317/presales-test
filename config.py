@@ -63,6 +63,10 @@ VERSION_FILE = r"{TEST_FOLDER}\버전관리\버전관리_테스트파일.xlsx"  
 WATERMARK_SOURCE_FILE = r"{TEST_FILE}"              # 인쇄할 xlsx 파일
 WATERMARK_FILE = r"{TEST_FOLDER}\프린트워터마크\워터마크테스트문서.pdf"      # 인쇄한 결과를 저장할 PDF
 
+# 화면캡처 금지. 폴더와 문서는 없으면 자동으로 만들어집니다.
+CAPTURE_BLOCK_FOLDER = r"{TEST_FOLDER}\화면캡처금지"      # 캡처를 시도할 문서를 둘 폴더
+CAPTURE_BLOCK_FILES = ["캡처테스트문서1.xlsx", "캡처테스트문서2.pptx", "캡처테스트문서3.docx", "캡처테스트문서4.txt"]      # xlsx, pptx, docx, txt만 가능
+
 # --- 3. 반출 신청 설정 ---
 APPROVAL_METHOD = "후결재"          # "선결재" 또는 "후결재" (신청 창에 표시된 이름)
 
@@ -119,6 +123,9 @@ if not (isinstance(TEST_FILE_NAMES, (list, tuple)) and TEST_FILE_NAMES and all(i
     raise SystemExit('설정 오류: TEST_FILE_NAMES는 ["문서1.xlsx", "문서2.docx"]처럼 적어야 합니다.')
 if not (isinstance(GRADE_FILES, dict) and GRADE_FILES and all(isinstance(n, str) for n in GRADE_FILES.values())):
     raise SystemExit('설정 오류: GRADE_FILES는 {"1등급": "파일이름.xlsx"}처럼 적어야 합니다.')
+if not (isinstance(CAPTURE_BLOCK_FILES, (list, tuple)) and CAPTURE_BLOCK_FILES
+        and all(isinstance(n, str) and n.lower().endswith((".xlsx", ".pptx", ".docx", ".txt")) for n in CAPTURE_BLOCK_FILES)):
+    raise SystemExit('설정 오류: CAPTURE_BLOCK_FILES는 ["문서1.xlsx", "문서2.txt"]처럼 xlsx, pptx, docx, txt 파일 이름만 적어야 합니다.')
 if not (isinstance(REPORT_FILE_NAME, str) and REPORT_FILE_NAME.lower().endswith(".html") and REPORT_FILE_NAME.lower() != "timeline.html"
         and not set(REPORT_FILE_NAME) & set('\\/:*?"<>|')):
     raise SystemExit('설정 오류: REPORT_FILE_NAME은 "결과보고서.html"처럼 .html로 끝나는 파일 이름만 적어야 합니다. (timeline.html은 사용 중)')
