@@ -14,6 +14,8 @@ BLOCKED, SHOWN, UNCLEAR = "차단됨", "차단되지 않음", "확인 필요"
 COLORS = {BLOCKED: (27, 127, 59), SHOWN: (198, 40, 40), UNCLEAR: (178, 106, 0)}
 INK, SOFT, LINE, PAPER = (31, 41, 51), (82, 96, 109), (208, 213, 219), (243, 245, 247)
 NOTE = "화면 그림은 실제 캡처입니다. 색 테두리와 이름표는 설명을 위해 그린 표시입니다."
+DRAWN_NOTE = "'문서를 연 모습'은 실제 캡처가 아니라 창 제목과 문서 내용으로 그린 그림입니다. 다른 그림은 실제 캡처이며, 색 테두리와 이름표는 그린 표시입니다."
+DRAWN = "그린 그림 (실제 캡처 아님)"
 EMPTY = "문서가 열려 있지만 처음부터 캡처에서\n제외되어 화면을 담을 수 없음"
 
 
@@ -35,6 +37,7 @@ class Attempt:
     program: str = ""       # 문서를 연 프로그램의 이름과 번호
     extra: list = field(default_factory=list)       # 함께 담을 다른 영역 (캡처 도구)
     extra_name: str = ""     # extra에 붙일 이름표. 문서가 차단되면 캡처 도구 창도 검게 찍힐 수 있어 무엇인지 적는다.
+    text: str = ""          # 파일에서 읽은 문서 내용. 화면을 찍을 수 없을 때 문서의 모습을 그리는 데 쓴다.
 
     def opened(self) -> str:
         """문서가 보이는 화면이 없을 때 대신 적는, 열려 있다는 근거."""
@@ -127,6 +130,21 @@ def screen(shot: Image.Image | None, scene: tuple, size: tuple, marks=(), text_s
     return page
 
 
+def drawn(a: Attempt, size: tuple) -> Image.Image:
+    """화면을 찍을 수 없는 문서의 모습을 창 제목과 내용으로 그린 그림. 실제 캡처로 보이지 않게 이름표를 붙인다."""
+    page = Image.new("RGB", size, (222, 226, 230))
+    draw = ImageDraw.Draw(page)
+    draw.rectangle((0, 0, size[0], 40), fill="white")
+    draw.text((16, 20), wrap(a.title, font(18), size[0] - 32, 1), font=font(18), fill=INK, anchor="lm")
+    left, right = size[0] // 8, size[0] * 7 // 8
+    draw.rectangle((left, 64, right, size[1]), fill="white", outline=LINE)
+    lines = "\n".join(wrap(line, font(24), right - left - 80, 2) for line in a.text.strip().split("\n")[:5])
+    draw.multiline_text((left + 40, 110), lines, font=font(24), fill=INK, spacing=10)
+    kind = font(18, True)
+    tag(draw, (size[0] - kind.getlength(DRAWN) - 26, size[1] - 48), DRAWN, SOFT, 18)
+    return page
+
+
 def marks_of(a: Attempt) -> list[tuple]:
     """결과 화면에서 볼 곳. 막힌 이유(가려진 자리, 알림) 또는 그대로 보이는 문서를 가리킨다."""
     tools = [(box, a.extra_name, SOFT, False) for box in a.extra if a.extra_name]
@@ -157,6 +175,7 @@ def sheet(attempts: list[Attempt], methods, title: str, lines: list[str]) -> Ima
             text = f"{verdict} {count}건"
             draw.text((x, top - 58), text, font=font(28, True), fill=COLORS[verdict])
             x += font(28, True).getlength(text) + 40
+    note = NOTE
     for d, document in enumerate(documents):
         y = top + d * (head + rows * row)
         mine = {a.method: a for a in attempts if a.document == document}
@@ -169,7 +188,11 @@ def sheet(attempts: list[Attempt], methods, title: str, lines: list[str]) -> Ima
             color = COLORS[a.verdict] if a else SOFT
             draw.rectangle((left, line, left + shot[0] - 1, line + bar), fill=color)
             draw.text((left + 14, line + bar // 2), method, font=font(24, True), fill="white", anchor="lm")
-            if n == 0:
+            if n == 0 and first.before is None and first.text.strip():
+                picture = drawn(first, shot)
+                note = DRAWN_NOTE
+                draw.text((left, line + bar + shot[1] + 8), "처음부터 캡처가 차단되어 실제 화면은 찍을 수 없음", font=font(20), fill=INK)
+            elif n == 0:
                 picture = screen(first.before, overlap(grow(first.window, 24), (0, 0, *first.after.size)), shot,
                                  missing=wrap_lines(first.opened(), font(20), shot[0] - 20))
             elif a is None:
@@ -180,6 +203,6 @@ def sheet(attempts: list[Attempt], methods, title: str, lines: list[str]) -> Ima
                 draw.text((left, line + bar + shot[1] + 8), f"{a.short} ({a.time[11:]})", font=font(20), fill=INK)
             page.paste(picture, (left, line + bar))
             draw.rectangle((left, line, left + shot[0] - 1, line + bar + shot[1] - 1), outline=color, width=4)
-    draw.text((pad, page.height - 38), NOTE, font=font(17), fill=SOFT)
+    draw.text((pad, page.height - 38), note, font=font(17), fill=SOFT)
     draw.rectangle((0, 0, width - 1, page.height - 1), outline=LINE)
     return page

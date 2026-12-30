@@ -156,6 +156,19 @@ class ProofTest(unittest.TestCase):
         self.assertGreaterEqual(a.scene()[2], 1220)     # 알림 창까지 담는다.
         proof_card.sheet([a], c.METHODS, "제목", ["계정"] * 2)       # 하지 않은 방법이 있어도 만들어진다.
 
+    def test_drawn_document_is_labelled(self):
+        a = self.attempt(proof_card.BLOCKED, before=False)
+        a.text = "a.docx"
+        with mock.patch.object(proof_card, "drawn", wraps=proof_card.drawn) as drawn, \
+                mock.patch.object(proof_card, "tag", wraps=proof_card.tag) as tag:
+            proof_card.sheet([a], c.METHODS, "제목", ["계정"])
+            self.assertEqual(drawn.call_count, 1)
+            self.assertIn(proof_card.DRAWN, [call.args[2] for call in tag.call_args_list])
+            shown = self.attempt(proof_card.SHOWN)      # 실제 화면이 있으면 그리지 않는다.
+            shown.text = "a.docx"
+            proof_card.sheet([shown], c.METHODS, "제목", ["계정"])
+            self.assertEqual(drawn.call_count, 1)
+
     def test_report_shows_the_sheet(self):
         base = Path("C:/r")
         line = report.Line("DiskLock Plus", "화면캡처 금지", PASS, proofs=[base / "캡처" / "14.png"])
