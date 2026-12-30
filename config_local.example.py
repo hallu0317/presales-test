@@ -62,5 +62,7 @@ SHARE_SEARCH_NAMES = ["신청자", "승인권자"]
 # WATERMARK_SOURCE_FILE = r"{TEST_FILE}"            # 프린트 워터마크: 인쇄할 xlsx 파일
 # WATERMARK_FILE = r"{TEST_FOLDER}\프린트워터마크\워터마크테스트문서.pdf"      # 프린트 워터마크: 저장할 PDF
 # PRINT_BLOCK_FILE = r"{TEST_FILE}"                 # 인쇄 제어: 인쇄를 시도할 xlsx 파일
+# COPY_BLOCK_ITEMS = ["테스트문서1.xlsx", "테스트결과"]      # 탐색기 복사/이동 통제: TEST_FOLDER에서 복사할 파일과 폴더의 이름
+# COPY_BLOCK_TARGET_FOLDER = "바탕화면"             # 탐색기 복사/이동 통제: 붙여 넣을 곳. "바탕화면" 또는 폴더의 전체 경로
 # CAPTURE_BLOCK_FOLDER = r"{TEST_FOLDER}\화면캡처금지"      # 화면캡처 금지: 캡처를 시도할 문서를 둘 폴더
 # CAPTURE_BLOCK_FILES = ["캡처테스트문서.docx"]      # 화면캡처 금지: 문서 이름
