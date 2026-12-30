@@ -10,7 +10,7 @@ from pathlib import Path
 
 import config
 from automation.recorder import duration_text
-from tests.base import FAIL, NOT_TESTED, PASS, WARNING, TestRun, overall
+from tests.base import FAIL, NOT_TESTED, PASS, WARNING, TestRun, note_of, overall
 
 WORDS = {PASS: "성공", FAIL: "실패", WARNING: "경고", NOT_TESTED: "미실행"}
 
@@ -83,14 +83,15 @@ def report_html(title: str, lines: list[Line], order: list[str], total_seconds: 
             if line.folder and (line.folder / "timeline.html").is_file():
                 target = Path(os.path.relpath(line.folder / "timeline.html", base)).as_posix()
                 link = f'<a href="{e(target)}">타임라인</a>'
+            word = WORDS[line.status] + (f" ({e(note_of(line.results))})" if note_of(line.results) else "")
             passed = sum(r.status == PASS for r in line.results)
-            test_rows.append(f"<tr><td>{e(name)}</td><td>{e(line.name)}</td><td class='w {line.status}'>{WORDS[line.status]}</td>"
+            test_rows.append(f"<tr><td>{e(name)}</td><td>{e(line.name)}</td><td class='w {line.status}'>{word}</td>"
                              f"<td>{f'{len(line.results)}단계 중 {passed}단계 성공' if line.results else ''}</td>"
                              f"<td class=n>{duration_text(line.seconds, 0)}</td><td class=w>{link}</td></tr>")
             if line.error:
                 problems.append((line.name, "", FAIL, line.error))
             problems += [(line.name, r.step_name, r.status, f"[{r.cause}] {r.actual}" if r.cause else r.actual)
-                         for r in line.results if r.status in (FAIL, WARNING)]
+                         for r in line.results if r.status in (FAIL, WARNING) or r.cause]
     problem_rows = "".join(f"<tr><td>{e(test)}</td><td>{e(step)}</td><td class='w {status}'>{WORDS[status]}</td><td>{e(reason)}</td></tr>"
                            for test, step, status, reason in problems)
     problem_table = (f"<h2>확인이 필요한 단계</h2><table><tr><th>테스트<th>단계<th>결과<th>내용</tr>{problem_rows}</table>"

@@ -287,6 +287,11 @@ def overall(results: list[StepResult]) -> str:
     return next((s for s in (FAIL, WARNING, NOT_TESTED) if s in statuses), PASS if statuses else NOT_TESTED)
 
 
+def note_of(results: list[StepResult]) -> str:
+    """실패는 아니지만 나머지 단계를 하지 않은 이유. 예: '정책 미적용'. 확인한 단계가 PASS와 함께 원인을 남긴 경우다."""
+    return next((r.cause for r in results if r.status == PASS and r.cause), "")
+
+
 def summary_text(results: list[StepResult], seconds: bool = True) -> str:
     s = summarize(results)
     return (f"전체 {s['total']} · 성공 {s[PASS]} · 실패 {s[FAIL]} · 경고 {s[WARNING]} · "

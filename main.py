@@ -17,8 +17,8 @@ import config
 from automation import clipboard, drives, ui_inspect
 from automation.recorder import SHOT_FOLDER, duration_text
 from automation.screenshot import safe_name
-from tests import (batch, environment_check, export_test, grade_test, link_test, policy_test, report, share_test,
-                   version_test, watermark_test, web_link_test)
+from tests import (batch, environment_check, export_test, grade_test, link_test, policy_test, report,
+                   screen_watermark_test, share_test, version_test, watermark_test, web_link_test)
 from tests.base import FAIL, NOT_TESTED, PASS, WARNING, StepFailed, TestRun, detail_text, summary_text
 
 STATUS_COLORS = {PASS: "#1b7f3b", FAIL: "#c62828", WARNING: "#b26a00", NOT_TESTED: "#6b7280"}
@@ -33,7 +33,7 @@ CATEGORIES = [
     ("DiskLock", [("문서반출", "start_export")]),
     ("DiskLock Plus", [("화면캡처 금지", "policy:캡처금지"), ("클립보드 복사 제어", "policy:클립보드"),
                        ("프린트 워터마크", "start_watermark"), ("인쇄 제어", "policy:인쇄제어"),
-                       ("인쇄 로그", None), ("스크린 워터마크", None)]),
+                       ("인쇄 로그", None), ("스크린 워터마크", "start_screen_watermark")]),
     ("PC로그", [("PC로그", None)]),
     ("문서보안등급", [("문서보안등급", "start_grade")]),
     ("대외용 웹링크", [("대외용 웹링크", "start_web_link")]),
@@ -89,6 +89,8 @@ def batch_item(name, action):
         "start_export": lambda: (module_item(name, export_test), "실제 반출 신청 등록"),
         "start_grade": lambda: (module_item(name, grade_test), "예시 파일에 실제 등급 지정. 열려 있는 Office 문서를 닫아야 함"),
         "start_watermark": lambda: (module_item(name, watermark_test), "테스트 파일을 PDF로 인쇄해 확인. 테스트 파일이 열려 있으면 먼저 닫아야 함"),
+        "start_screen_watermark": lambda: (module_item(name, screen_watermark_test, watch=""),
+                                           "정책 보기에서 적용 여부를 확인하고, 적용됐으면 흰 화면을 잠깐 띄워 확인. 미적용이면 실패로 보지 않음"),
         "start_web_link": lambda: (module_item(name, web_link_test), "실제 결재 신청과 대외용 웹링크 생성"),
     }[action]()
 
@@ -496,6 +498,12 @@ class MainWindow(QMainWindow):
             f"저장 위치: {drives.show(watermark_test.PDF_FILE)}",
             "이전에 저장한 같은 이름의 PDF는 새 파일로 바뀝니다. 테스트 파일이 열려 있으면 닫아 주세요.",
             f"파일: {drives.show(config.WATERMARK_SOURCE_FILE)}")
+
+    def start_screen_watermark(self):
+        """서버와 파일을 바꾸지 않고 몇 초면 끝나므로, 확인 창 없이 바로 시작한다."""
+        stop_event = threading.Event()
+        self.start_test(screen_watermark_test.TEST_NAME, screen_watermark_test.build_steps(stop_event, lambda: self.worker.test_run),
+                        stop_event=stop_event)
 
     def start_version_auto(self):
         minutes = version_test.WAIT_MINUTES
