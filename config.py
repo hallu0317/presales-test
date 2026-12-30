@@ -55,13 +55,20 @@ SHARE_SEARCH_NAMES = ["신청자", "승인권자"]
 # 공유한 폴더가 나타나는 위치. 전사문서함의 폴더를 공유하면 공유문서함\전사문서함에서 자동으로 찾습니다.
 SHARE_BOX = r"공유문서함\부서문서함"
 
-# --- 7. 보안 정책 테스트 설정 ---
+# --- 7. 문서보안등급, 버전관리 설정 ---
+# 두 값은 비워 두면 TEST_FOLDER 안의 '문서보안등급', '버전관리' 폴더를 자동으로 사용합니다.
+GRADE_FOLDER = ""       # 문서보안등급 예시 파일을 둘 폴더
+VERSION_FILE = ""       # 버전관리에 사용할 xlsx 파일
+VERSION_WAIT_MINUTES = 10       # [버전관리 (자동)] 버튼으로 하나만 실행할 때, 저장한 뒤 확인하기까지 기다릴 시간(분)
+VERSION_RESUME_MINUTES = 15     # [테스트 선택실행]에서 저장한 뒤 다른 테스트를 먼저 진행할 시간(분)
+
+# --- 8. 보안 정책 테스트 설정 ---
 # 프리세일즈 도구가 만든 plan.json의 위치. 서버, 신청자, 시험 폴더, 적용한 정책이 들어 있습니다.
 PLAN_FILE = BASE_DIR / "plan.json"
 
-# --- 8. 아래는 보통 바꾸지 않습니다 ---
+# --- 9. 아래는 보통 바꾸지 않습니다 ---
 EVIDENCE_DIR = BASE_DIR / "evidence"    # 캡처와 실행 로그
-OUTPUT_DIR = BASE_DIR / "output"        # 보고서 (5단계에서 사용)
+CAPTURE_HIGHLIGHT = True                # 캡처에서 누를 곳을 빨간 테두리로 표시. False면 표시하지 않음
 
 # False: 주 모니터만 캡처. True: 모든 모니터 캡처 (메신저 등 개인 화면 노출 주의)
 CAPTURE_ALL_SCREENS = False
@@ -69,7 +76,7 @@ CAPTURE_ALL_SCREENS = False
 # ClouDoc 클라이언트의 프로세스 이름
 CLOUDOC_PROCESS = "PlusDrive.exe"
 
-# --- 9. 내 PC 설정 적용 (항상 파일 맨 끝에 두세요) ---
+# --- 10. 내 PC 설정 적용 (항상 파일 맨 끝에 두세요) ---
 try:
     from config_local import *  # noqa: F401,F403
 except ModuleNotFoundError as error:

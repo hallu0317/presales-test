@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QDialog, QGridLayout, QG
 
 import config
 from automation import clipboard, drives, ui_inspect
-from automation.recorder import SHOT_FOLDER
+from automation.recorder import SHOT_FOLDER, duration_text
 from automation.screenshot import safe_name
 from tests import (batch, environment_check, export_test, grade_test, link_test, policy_test, share_test, version_test,
                    web_link_test)
@@ -338,12 +338,12 @@ class MainWindow(QMainWindow):
         self.summary_label.setWordWrap(True)
 
         self.table = QTableWidget(0, 5)
-        self.table.setHorizontalHeaderLabels(["단계", "판정", "기대 결과", "실제 결과 (누르면 전체 보기)", "시간(초)"])
+        self.table.setHorizontalHeaderLabels(["단계", "판정", "기대 결과", "실제 결과 (누르면 전체 보기)", "소요 시간"])
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.table.verticalHeader().hide()
         header = self.table.horizontalHeader()
-        for column, width in enumerate([170, 100, 260, 300, 70]):
+        for column, width in enumerate([170, 100, 240, 300, 140]):
             self.table.setColumnWidth(column, width)
         header.setSectionResizeMode(ACTUAL_COLUMN, QHeaderView.ResizeMode.Stretch)
         # 표에서 행을 고르면 그 단계의 캡처를 보여준다.
@@ -622,6 +622,8 @@ class MainWindow(QMainWindow):
     def batch_started(self, run):
         resumed = run in self.titles
         self.shown_run = run
+        self.timeline = self.worker.job.report      # 끝난 테스트부터 바로 볼 수 있다.
+        self.timeline_button.setEnabled(self.timeline.is_file())
         self.titles[run] = self.add_title(f"{run.test_name}{' (이어서)' if resumed else ''}")
 
     def batch_done(self, run, status, until):
@@ -629,7 +631,8 @@ class MainWindow(QMainWindow):
             self.add_title(f"실행하지 못한 테스트가 있습니다 - {status}. 실행 로그를 확인하세요.")
         else:
             title = self.table.item(self.titles[run], 0)
-            title.setText(f"{title.text()} - " + (f"{until:%H:%M} 이후 이어서 진행" if until else status))
+            title.setText(f"{title.text()} - " + (f"{until:%H:%M} 이후 이어서 진행" if until else
+                                                  f"{status} · {duration_text(sum(r.seconds for r in run.results), 1)}"))
             if not until:
                 title.setForeground(QColor(STATUS_COLORS[status]))
         if until:
@@ -649,7 +652,7 @@ class MainWindow(QMainWindow):
         if result.cause:
             actual = f"[{result.cause}] {actual}"
         for column, text in enumerate([result.step_name, result.status, result.expected, actual,
-                                       f"{result.seconds:.2f}"]):
+                                       duration_text(result.seconds)]):
             item = QTableWidgetItem(text)
             item.setToolTip(text)
             if column == 0:
@@ -695,7 +698,8 @@ class MainWindow(QMainWindow):
             verdicts = [entry.status for entry in job.entries]
             self.summary_label.setText(f"테스트 {len(verdicts)}개 · " + " · ".join(
                 f"{word} {verdicts.count(status)}" for word, status in
-                (("성공", PASS), ("실패", FAIL), ("경고", WARNING), ("미실행", NOT_TESTED))) + f"\n단계: {summary_text(results)}")
+                (("성공", PASS), ("실패", FAIL), ("경고", WARNING), ("미실행", NOT_TESTED))) + f" · 총 소요 시간 {duration_text(job.total_seconds(), 0)}"
+                f"\n단계: {summary_text(results)}")
         for button in self.start_buttons:
             button.setEnabled(True)
         self.stop_button.setEnabled(False)
