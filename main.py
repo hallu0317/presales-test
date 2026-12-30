@@ -17,8 +17,8 @@ import config
 from automation import clipboard, drives, ui_inspect
 from automation.recorder import SHOT_FOLDER, duration_text
 from automation.screenshot import safe_name
-from tests import (batch, environment_check, export_test, grade_test, link_test, policy_test, share_test, version_test,
-                   watermark_test, web_link_test)
+from tests import (batch, environment_check, export_test, grade_test, link_test, policy_test, report, share_test,
+                   version_test, watermark_test, web_link_test)
 from tests.base import FAIL, NOT_TESTED, PASS, WARNING, StepFailed, TestRun, detail_text, summary_text
 
 STATUS_COLORS = {PASS: "#1b7f3b", FAIL: "#c62828", WARNING: "#b26a00", NOT_TESTED: "#6b7280"}
@@ -48,6 +48,20 @@ ACTUAL_COLUMN = 3       # 결과 표에서 누르면 전체 내용이 열리는 
 # 테스트 선택실행의 목록에 넣지 않는 버튼. 기능 모니터링은 사람이 직접 화면을 넘겨야 한다.
 NOT_IN_BATCH = ("start_inspect", "start_batch")
 POLICY_ALL = "보안 정책 전체 (9개)"
+CATEGORY_OF = {name: title for title, buttons in CATEGORIES for name, _ in buttons}      # 버튼 이름 → 카테고리
+
+
+def report_lines(job, button) -> list | None:
+    """완료 보고서에 넣을 테스트들. 중단했거나 아직 남은 테스트가 있으면 완료가 아니므로 None.
+
+    button: 테스트 하나만 실행했을 때 누른 버튼의 이름
+    """
+    if isinstance(job, batch.BatchRun):
+        return None if job.remaining() else [report.line_of(CATEGORY_OF[entry.item.name], entry.item.name, entry.run, entry.status, entry.error)
+                                             for entry in job.entries]
+    if job.test_name == ui_inspect.TEST_NAME or not job.completed:      # 기능 모니터링은 성공과 실패를 가리는 테스트가 아니다.
+        return None
+    return [report.line_of(CATEGORY_OF.get(button, ""), button or job.test_name, job)]
 
 
 def module_item(name, module, **options):
@@ -272,6 +286,8 @@ class MainWindow(QMainWindow):
         self.preview = QPixmap()
         self.finish_event = None    # 기능 모니터링에서 [기록 종료]를 누르면 켜진다.
         self.timeline = None        # 마지막 실행의 timeline.html
+        self.report = None          # 마지막으로 완료된 실행의 보고서
+        self.pressed = ""           # 마지막으로 누른 테스트 버튼의 이름
         self.shown_run = None       # 결과 표에 마지막으로 표시한 실행
         self.rows = []              # 결과 표의 줄마다 (단계 번호, 결과, 결과 폴더). 테스트 이름 줄은 None
         self.titles = {}            # 선택실행: 테스트 → 이름을 적은 마지막 줄
@@ -299,8 +315,11 @@ class MainWindow(QMainWindow):
         self.timeline_button = QPushButton("최근 타임라인 열기")
         self.timeline_button.setEnabled(False)
         self.timeline_button.clicked.connect(self.open_timeline)
+        self.report_button = QPushButton("최근 결과 보고서 열기")
+        self.report_button.setEnabled(False)
+        self.report_button.clicked.connect(self.open_report)
         category_layout.addWidget(self._button_box("결과 관리", [
-            self.timeline_button, folder_button, *[self._test_button(name, None) for name in PLANNED_REPORTS]]))
+            self.report_button, self.timeline_button, folder_button, *[self._test_button(name, None) for name in PLANNED_REPORTS]]))
         category_layout.addStretch()
 
         # 버튼이 많아 화면이 낮은 PC에서도 보이도록 스크롤 영역에 넣고, [중단]은 항상 보이게 아래에 둔다.
@@ -384,6 +403,7 @@ class MainWindow(QMainWindow):
             button.setEnabled(False)
             button.setToolTip("아직 만들지 않은 기능입니다.")
             return button
+        button.clicked.connect(lambda: setattr(self, "pressed", name))      # 아래의 시작 함수보다 먼저 불린다.
         if action.startswith("policy:"):
             item = action.split(":")[1]
             button.clicked.connect(lambda: self.start_policy(name, item))
@@ -728,6 +748,23 @@ class MainWindow(QMainWindow):
         self.timeline_button.setEnabled(self.timeline.is_file())
         if name == ui_inspect.TEST_NAME:
             self.show_saved_folder(job.folder)
+        self.show_report(job, name)
+
+    def show_report(self, job, name):
+        """테스트가 완료되면 총 소요 시간과 카테고리별 결과를 적은 보고서를 만들어 연다."""
+        lines = report_lines(job, self.pressed)
+        if lines is None:
+            return
+        seconds = job.total_seconds() if isinstance(job, batch.BatchRun) else sum(r.seconds for r in job.results)
+        try:
+            self.report = report.save(job.folder, name, lines, [title for title, _ in CATEGORIES], seconds)
+        except OSError as error:
+            self.log_view.appendPlainText(f"결과 보고서를 저장하지 못함: {error}")
+            return
+        self.report_button.setEnabled(True)
+        self.log_view.appendPlainText(f"결과 보고서: {self.report}")
+        if config.OPEN_REPORT:
+            self.open_report()
 
     def save_table(self, run):
         """환경 점검처럼 다른 창을 쓰지 않는 테스트는 이 프로그램의 결과 표를 캡처로 남긴다."""
@@ -772,6 +809,13 @@ class MainWindow(QMainWindow):
         self.image_label.setPixmap(self.preview.scaled(
             self.image_label.size(), Qt.AspectRatioMode.KeepAspectRatio,
             Qt.TransformationMode.SmoothTransformation))
+
+    def open_report(self):
+        try:
+            os.startfile(self.report)
+        except OSError as error:        # 파일을 지웠거나 html을 여는 프로그램이 없는 경우
+            self.log_view.appendPlainText(f"결과 보고서를 열지 못함: {error}")
+            self.summary_label.setText(f"{self.summary_label.text()}\n결과 보고서를 열지 못했습니다: {self.report}")
 
     def open_timeline(self):
         os.startfile(self.timeline)

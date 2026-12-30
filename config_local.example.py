@@ -43,6 +43,8 @@ SHARE_SEARCH_NAMES = ["신청자", "승인권자"]
 # VERSION_WAIT_MINUTES = 10         # 버전관리 (자동)만 실행할 때 기다릴 시간(분)
 # VERSION_RESUME_MINUTES = 15       # 테스트 선택실행에서 버전관리 (자동)을 이어서 확인할 때까지의 시간(분)
 # CAPTURE_HIGHLIGHT = False         # 캡처의 빨간 테두리를 없앰
+# OPEN_REPORT = False               # 테스트가 완료되어도 보고서를 자동으로 열지 않음
+# REPORT_FILE_NAME = "결과보고서.html"      # 테스트 완료 보고서의 파일 이름
 
 # --- 6. 기능별 테스트 경로와 파일 이름 (바꿀 때만) ---
 # 바꾸려면 줄 맨 앞의 '# '를 지우고 값을 고치세요. {TEST_FOLDER}, {TEST_FILE}은 위에 적은 값으로 바뀝니다.
