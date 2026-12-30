@@ -61,4 +61,4 @@ SHARE_SEARCH_NAMES = ["신청자", "승인권자"]
 # WATERMARK_SOURCE_FILE = r"{TEST_FILE}"            # 프린트 워터마크: 인쇄할 xlsx 파일
 # WATERMARK_FILE = r"{TEST_FOLDER}\프린트워터마크\워터마크테스트문서.pdf"      # 프린트 워터마크: 저장할 PDF
 # CAPTURE_BLOCK_FOLDER = r"{TEST_FOLDER}\화면캡처금지"      # 화면캡처 금지: 캡처를 시도할 문서를 둘 폴더
-# CAPTURE_BLOCK_FILES = ["캡처테스트문서1.xlsx", "캡처테스트문서2.pptx", "캡처테스트문서3.docx", "캡처테스트문서4.txt"]      # 화면캡처 금지: 문서 이름
+# CAPTURE_BLOCK_FILES = ["캡처테스트문서.docx"]      # 화면캡처 금지: 문서 이름

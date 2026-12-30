@@ -12,7 +12,7 @@ from PIL import Image, ImageDraw
 
 import config
 import main
-from automation import agent_tray, capture_tools, proof_card
+from automation import agent_tray, capture_tools, proof_card, ui_inspect
 from tests import batch, report
 from tests import capture_block_test as c
 from tests.base import FAIL, NOT_TESTED, PASS, WARNING
@@ -109,9 +109,29 @@ class PolicyTest(unittest.TestCase):
             self.assertEqual({r.status for r in results[1:]}, {NOT_TESTED})
         self.assertEqual(self.tried, [])
 
+    def test_only_word_by_default(self):
+        self.assertEqual([Path(f).suffix for f in config.CAPTURE_BLOCK_FILES], [".docx"])
+
     def test_step_names(self):
         self.assertEqual(c.step_names(["a.xlsx", "b.txt"]), ["엑셀", "메모장"])
         self.assertEqual(c.step_names(["a.xlsx", "b.xlsx", "c.DOCX"]), ["a", "b", "워드"])
+
+
+class WindowListTest(unittest.TestCase):
+    def test_window_closed_while_reading_is_skipped(self):
+        import win32gui
+        real = win32gui.GetClassName
+        gone = []
+
+        def read(handle):
+            if not gone:
+                gone.append(handle)
+                raise win32gui.error(1400, "GetClassName", "잘못된 창 핸들입니다.")
+            return real(handle)
+        with mock.patch.object(win32gui, "IsWindowVisible", return_value=True), mock.patch.object(win32gui, "GetClassName", read):
+            windows = ui_inspect.visible_windows()
+        self.assertTrue(gone and windows)
+        self.assertNotIn(gone[0], [w["handle"] for w in windows])
 
 
 class ProofTest(unittest.TestCase):
@@ -119,23 +139,22 @@ class ProofTest(unittest.TestCase):
 
     def attempt(self, verdict, before=True, alert=None):
         after = Image.new("RGB", (1918, 880), (10, 20, 30))
-        return proof_card.Attempt("워드", "a.docx", c.SHORTCUT, verdict, "짧은 설명", "설명 " * 100, "2026-12-30 11:18:09",
-                                  Image.new("RGB", after.size, "white") if before else None, "11:18:05", after, (40, 90, 1040, 770), alert,
+        return proof_card.Attempt("워드", "a.docx", c.SHORTCUT, verdict, "짧은 설명", "2026-12-30 11:18:09",
+                                  Image.new("RGB", after.size, "white") if before else None, after, (40, 90, 1040, 770), alert,
                                   hidden=verdict == proof_card.BLOCKED, title="a.docx - Word", program="winword.exe(1)")
 
     def test_color_and_mark_follow_the_verdict(self):
         for verdict, color in proof_card.COLORS.items():
             a = self.attempt(verdict)
-            page = proof_card.card(a, "계정: test01")
-            self.assertEqual(page.getpixel((5, 5 + 2)), color)
+            page = proof_card.sheet([a], c.METHODS, "제목", ["계정"])
+            self.assertEqual(page.getpixel((1000, 200)), color)     # 결과 칸의 제목 줄
             self.assertEqual({m[2] for m in proof_card.marks_of(a)}, {color})
-            self.assertEqual(page.getpixel((1200, 500)), (10, 20, 30))      # 결과 쪽은 실제 화면 그대로
+            self.assertEqual(page.getpixel((1050, 500)), (10, 20, 30))      # 결과 쪽은 실제 화면 그대로
 
     def test_missing_parts(self):
         a = self.attempt(proof_card.BLOCKED, before=False, alert=(700, 380, 1220, 610))
-        proof_card.card(a, "")
         self.assertGreaterEqual(a.scene()[2], 1220)     # 알림 창까지 담는다.
-        proof_card.sheet([a], c.METHODS, "제목", ["계정"])       # 하지 않은 방법이 있어도 만들어진다.
+        proof_card.sheet([a], c.METHODS, "제목", ["계정"] * 2)       # 하지 않은 방법이 있어도 만들어진다.
 
     def test_report_shows_the_sheet(self):
         base = Path("C:/r")

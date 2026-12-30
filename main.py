@@ -92,7 +92,7 @@ def batch_item(name, action):
         "start_screen_watermark": lambda: (module_item(name, screen_watermark_test, watch=""),
                                            "정책 보기에서 적용 여부를 확인하고, 적용됐으면 흰 화면을 잠깐 띄워 확인. 미적용이면 실패로 보지 않음"),
         "start_capture_block": lambda: (module_item(name, capture_block_test, watch="", stop_on_fail=False),
-                                        "문서를 하나씩 열어 캡처를 시도. 1~2분 걸리고 클립보드가 바뀔 수 있음. 미적용이면 실패로 보지 않음"),
+                                        "Word 문서를 열어 캡처를 시도. 약 30초 걸리고 클립보드가 바뀔 수 있음. 미적용이면 실패로 보지 않음"),
         "start_web_link": lambda: (module_item(name, web_link_test), "실제 결재 신청과 대외용 웹링크 생성"),
     }[action]()
 
@@ -510,8 +510,8 @@ class MainWindow(QMainWindow):
     def start_capture_block(self):
         names = "\n".join(config.CAPTURE_BLOCK_FILES)
         self.confirm_and_start(
-            capture_block_test, "화면 캡처 금지 정책이 적용된 계정이면, 문서를 하나씩 열고 세 가지 방법으로 캡처를 시도합니다.",
-            f"{names}\n캡처 방법: {', '.join(capture_block_test.METHODS)}\n걸리는 시간: 1~2분",
+            capture_block_test, "화면 캡처 금지 정책이 적용된 계정이면, 문서를 열고 세 가지 방법으로 캡처를 시도합니다.",
+            f"{names}\n캡처 방법: {', '.join(capture_block_test.METHODS)}\n걸리는 시간: 약 30초",
             "흰 화면이 뜨고 클립보드의 내용이 바뀔 수 있습니다. 열려 있는 다른 문서와 캡처 도구는 닫지 않습니다.",
             f"폴더: {drives.show(config.CAPTURE_BLOCK_FOLDER)}", watch="", stop_on_fail=False)
 

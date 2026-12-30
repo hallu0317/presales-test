@@ -1,4 +1,4 @@
-"""보고서에 바로 넣는 화면캡처 금지 증빙 그림: 시도 하나를 보여 주는 카드와, 전체를 한 장에 모은 요약표.
+"""보고서에 바로 넣는 화면캡처 금지 증빙 그림. 문서를 연 모습과 캡처 방법별 결과를 한 장에 모은다.
 
 실제 캡처를 그대로 쓰고 자르거나 줄이기만 한다. 테두리와 이름표는 설명을 위해 그 위에 그린 표시이며, 그림 아래에 그렇게 적는다.
 """
@@ -22,20 +22,19 @@ class Attempt:
     """캡처 시도 한 번. 영역은 모두 after 그림 안의 좌표이다."""
     document: str           # 엑셀
     file: str
-    method: str             # Win+Shift+S
+    method: str             # Win+Shift+S. 결과 칸의 제목으로도 쓴다.
     verdict: str            # BLOCKED, SHOWN, UNCLEAR
-    short: str              # 요약표에 넣는 짧은 설명
-    detail: str
+    short: str              # 그림 아래에 넣는 짧은 설명
     time: str               # 시도한 시각
     before: Image.Image | None      # 문서가 보일 때의 화면. 처음부터 캡처에서 제외되었으면 None
-    before_time: str
     after: Image.Image      # 캡처를 시도했을 때의 화면
     window: tuple           # 문서 창의 자리
     alert: tuple | None = None
     hidden: bool = False    # 문서 창이 캡처에서 제외되었는지
     title: str = ""         # 열려 있는 문서 창의 제목 (창에서 읽은 값)
     program: str = ""       # 문서를 연 프로그램의 이름과 번호
-    extra: list = field(default_factory=list)       # 함께 담을 다른 영역 (캡처 도구 모음)
+    extra: list = field(default_factory=list)       # 함께 담을 다른 영역 (캡처 도구)
+    extra_name: str = ""     # extra에 붙일 이름표. 문서가 차단되면 캡처 도구 창도 검게 찍힐 수 있어 무엇인지 적는다.
 
     def opened(self) -> str:
         """문서가 보이는 화면이 없을 때 대신 적는, 열려 있다는 근거."""
@@ -130,74 +129,57 @@ def screen(shot: Image.Image | None, scene: tuple, size: tuple, marks=(), text_s
 
 def marks_of(a: Attempt) -> list[tuple]:
     """결과 화면에서 볼 곳. 막힌 이유(가려진 자리, 알림) 또는 그대로 보이는 문서를 가리킨다."""
+    tools = [(box, a.extra_name, SOFT, False) for box in a.extra if a.extra_name]
     if a.verdict == SHOWN:
-        return [(a.window, "문서가 그대로 보임", COLORS[SHOWN], False)]
+        return tools + [(a.window, "문서가 그대로 보임", COLORS[SHOWN], False)]
     if a.verdict == UNCLEAR:
-        return [(a.window, "직접 확인 필요", COLORS[UNCLEAR], True)]
+        return tools + [(a.window, "직접 확인 필요", COLORS[UNCLEAR], True)]
     marks = [(a.window, "문서가 가려진 자리", COLORS[BLOCKED], True)] if a.hidden else []
-    return marks + ([(a.alert, "", COLORS[BLOCKED], False)] if a.alert else [])
-
-
-def card(a: Attempt, info: str) -> Image.Image:
-    """시도 하나의 증빙. info: 계정, 정책 등 모든 카드에 같은 내용"""
-    width, pad, half = 1600, 32, (1600 - 3 * 32) // 2
-    size, scene = (half, 560), a.scene()
-    page = Image.new("RGB", (width, 956), "white")
-    draw = ImageDraw.Draw(page)
-    color = COLORS[a.verdict]
-    draw.rectangle((0, 0, width, 96), fill=color)
-    draw.text((pad, 48), f"{a.document} · {a.method}", font=font(36, True), fill="white", anchor="lm")
-    draw.text((width - pad, 48), a.verdict, font=font(42, True), fill="white", anchor="rm")
-    draw.text((pad, 112), wrap(f"문서: {a.file}  |  시도: {a.time}  |  {info}", font(20), width - 2 * pad, 1), font=font(20), fill=SOFT)
-    heads = (f"1. 캡처를 시도하기 전{f' ({a.before_time})' if a.before else ''}", f"2. {a.method} 실행 결과")
-    shots = (screen(a.before, scene, size, missing=a.opened()), screen(a.after, scene, size, marks_of(a), above=a.above()))
-    for n, (head, shot) in enumerate(zip(heads, shots)):
-        left = pad + n * (half + pad)
-        draw.text((left, 156), head, font=font(24, True), fill=INK)
-        page.paste(shot, (left, 198))
-    draw.multiline_text((pad, 780), wrap(f"결과: {a.detail}", font(24), width - 2 * pad), font=font(24), fill=INK, spacing=8)
-    draw.text((pad, 912), NOTE, font=font(17), fill=SOFT)
-    draw.rectangle((0, 0, width - 1, page.height - 1), outline=LINE)
-    return page
+    return marks + tools + ([(a.alert, "", COLORS[BLOCKED], False)] if a.alert else [])
 
 
 def sheet(attempts: list[Attempt], methods, title: str, lines: list[str]) -> Image.Image:
-    """문서마다 한 줄, 캡처 방법마다 한 칸인 요약표. lines: 제목 아래에 적을 계정, 정책, 시각"""
+    """문서마다 한 묶음. 문서를 연 모습과 캡처 방법별 결과를 두 칸씩 놓는다. lines: 제목 아래에 적을 문서, 계정, 정책, 시각"""
     documents = list(dict.fromkeys(a.document for a in attempts))
-    pad, name, cell, shot, row = 32, 150, 470, (450, 270), 370
-    width, top = 2 * pad + name + cell * (len(methods) + 1), 128 + 34 * len(lines) + 100
-    page = Image.new("RGB", (width, top + row * len(documents) + 60), "white")
+    pad, bar, shot = 32, 50, (652, 430)
+    rows = (len(methods) + 2) // 2
+    row, head = bar + shot[1] + 60, 44 if len(documents) > 1 else 0
+    width, top = 3 * pad + 2 * shot[0], 100 + 34 * len(lines) + 60
+    page = Image.new("RGB", (width, top + len(documents) * (head + rows * row) + 44), "white")
     draw = ImageDraw.Draw(page)
     draw.text((pad, 28), title, font=font(40, True), fill=INK)
     for n, line in enumerate(lines):
-        draw.text((pad, 96 + 34 * n), line, font=font(22), fill=SOFT)
+        draw.text((pad, 92 + 34 * n), wrap(line, font(22), width - 2 * pad, 1), font=font(22), fill=SOFT)
     x = pad
     for verdict in COLORS:
         count = sum(a.verdict == verdict for a in attempts)
         if count:
             text = f"{verdict} {count}건"
-            draw.text((x, top - 98), text, font=font(28, True), fill=COLORS[verdict])
+            draw.text((x, top - 58), text, font=font(28, True), fill=COLORS[verdict])
             x += font(28, True).getlength(text) + 40
-    draw.rectangle((pad, top - 48, width - pad, top - 4), fill=PAPER)
-    for n, head in enumerate(["문서를 연 모습", *methods]):
-        draw.text((pad + name + cell * n, top - 26), head, font=font(22, True), fill=INK, anchor="lm")
-    for r, document in enumerate(documents):
-        y = top + row * r + 12
+    for d, document in enumerate(documents):
+        y = top + d * (head + rows * row)
         mine = {a.method: a for a in attempts if a.document == document}
-        draw.text((pad + 8, y + 8), document, font=font(24, True), fill=INK)
         first = next((a for a in mine.values() if a.before), next(iter(mine.values())))
-        page.paste(screen(first.before, overlap(grow(first.window, 24), (0, 0, *first.after.size)), shot, text_size=18,
-                          missing=wrap_lines(first.opened(), font(18), shot[0] - 20)), (pad + name, y))
-        for n, method in enumerate(methods, start=1):
-            left, a = pad + name + cell * n, mine.get(method)
-            if a is None:
-                draw.text((left, y + 8), "실행하지 않음", font=font(20), fill=SOFT)
-                continue
-            page.paste(screen(a.after, a.scene(), shot, marks_of(a), 18, above=a.above()), (left, y))
-            draw.rectangle((left, y, left + shot[0] - 1, y + shot[1] - 1), outline=COLORS[a.verdict], width=4)
-            draw.text((left, y + shot[1] + 8), a.verdict, font=font(24, True), fill=COLORS[a.verdict])
-            draw.text((left, y + shot[1] + 42), wrap(a.short, font(18), shot[0], 1), font=font(18), fill=SOFT)
-        draw.line((pad, y + row - 14, width - pad, y + row - 14), fill=LINE)
-    draw.text((pad, page.height - 42), NOTE, font=font(18), fill=SOFT)
+        if head:
+            draw.text((pad, y), first.file, font=font(26, True), fill=INK)
+        for n, method in enumerate(["문서를 연 모습", *methods]):
+            left, line = pad + n % 2 * (shot[0] + pad), y + head + n // 2 * row
+            a = mine.get(method)
+            color = COLORS[a.verdict] if a else SOFT
+            draw.rectangle((left, line, left + shot[0] - 1, line + bar), fill=color)
+            draw.text((left + 14, line + bar // 2), method, font=font(24, True), fill="white", anchor="lm")
+            if n == 0:
+                picture = screen(first.before, overlap(grow(first.window, 24), (0, 0, *first.after.size)), shot,
+                                 missing=wrap_lines(first.opened(), font(20), shot[0] - 20))
+            elif a is None:
+                picture = screen(None, (), shot, missing="실행하지 않음")
+            else:
+                picture = screen(a.after, a.scene(), shot, marks_of(a), above=a.above())
+                draw.text((left + shot[0] - 14, line + bar // 2), a.verdict, font=font(28, True), fill="white", anchor="rm")
+                draw.text((left, line + bar + shot[1] + 8), f"{a.short} ({a.time[11:]})", font=font(20), fill=INK)
+            page.paste(picture, (left, line + bar))
+            draw.rectangle((left, line, left + shot[0] - 1, line + bar + shot[1] - 1), outline=color, width=4)
+    draw.text((pad, page.height - 38), NOTE, font=font(17), fill=SOFT)
     draw.rectangle((0, 0, width - 1, page.height - 1), outline=LINE)
     return page

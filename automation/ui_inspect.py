@@ -35,8 +35,11 @@ def visible_windows() -> list[dict]:
                     exe = psutil.Process(pid).exe()
                 except psutil.Error:  # 관리자 권한 프로세스 등은 경로를 읽지 못할 수 있다.
                     exe = ""
-                windows.append({"handle": handle, "title": win32gui.GetWindowText(handle),
-                                "class": win32gui.GetClassName(handle), "pid": pid, "exe": exe})
+                try:
+                    windows.append({"handle": handle, "title": win32gui.GetWindowText(handle),
+                                    "class": win32gui.GetClassName(handle), "pid": pid, "exe": exe})
+                except win32gui.error:      # 읽는 사이에 닫힌 창
+                    pass
         return True
 
     win32gui.EnumWindows(collect, None)

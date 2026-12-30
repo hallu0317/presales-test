@@ -28,12 +28,11 @@ METHODS = (SHORTCUT, TOOL, PRINT_SCREEN)        # 사용자가 적은 순서
 
 OPEN_TIMEOUT = 60       # 문서가 열리기를 기다리는 최대 시간(초)
 REACT_TIMEOUT = 6       # 캡처 화면이나 알림이 뜨기를 기다리는 최대 시간(초)
-ORIGINALS = "원본"      # 표시를 그리기 전의 실제 캡처를 두는 폴더
-TOOLBAR = (1100, 60)    # Win+Shift+S의 도구 모음이 뜨는 화면 위쪽의 범위
+TOOLBAR = (340, 60)     # Win+Shift+S의 도구 모음이 뜨는 화면 위쪽 가운데의 크기
 VERDICTS = {PASS: proof_card.BLOCKED, FAIL: proof_card.SHOWN, WARNING: proof_card.UNCLEAR}
 SETTLE = 0.7            # 캡처 화면이 다 그려지고 정책이 반응할 시간(초)
 FAST = 0.1
-PLACE, SIZE = (40, 90), (1000, 680)     # 문서 창의 위치. 화면 위쪽 가운데에 뜨는 캡처 도구 모음과 겹치지 않게 둔다.
+SIZE, TOP = (640, 460), 90      # 문서 창의 크기와 위치. 증빙에서 크게 보이게 작게 열고, 위쪽의 캡처 도구 모음과 겹치지 않게 둔다.
 
 
 def applied(policy: str) -> bool:
@@ -76,7 +75,8 @@ class CaptureBlockTest:
         self.path, self.window = None, 0        # 지금 열어 둔 문서
         self.launched = False       # self.path를 이 테스트가 열었는지
         self.policy = ""
-        self.opened, self.opened_at = None, ""       # 문서가 보일 때의 화면과 그 시각
+        self.opened = None          # 문서가 보일 때의 화면
+        self.placement = None       # 크기를 바꾸기 전의 문서 창
         self.attempts: list[proof_card.Attempt] = []
         self.user_tools = []        # 시작하기 전부터 열려 있던 캡처 도구
 
@@ -131,7 +131,7 @@ class CaptureBlockTest:
             raise StepFailed("테스트 데이터 생성 실패", f"{folder}를 만들지 못함: {error}") from error
         if not path.exists():
             test_data.create_file(path)
-        self.path, self.launched, self.opened, self.opened_at = path, False, None, ""
+        self.path, self.launched, self.opened = path, False, None
         if self.windows():
             raise StepFailed("창 중복", f"{name}이(가) 이미 열려 있음. 닫고 다시 실행하세요")
         run = self.get_run()
@@ -156,8 +156,10 @@ class CaptureBlockTest:
     def place(self) -> None:
         import win32con
         import win32gui
+        self.placement = win32gui.GetWindowPlacement(self.window)
         win32gui.ShowWindow(self.window, win32con.SW_RESTORE)
-        win32gui.SetWindowPos(self.window, 0, *PLACE, *SIZE, win32con.SWP_NOZORDER | win32con.SWP_NOACTIVATE)
+        left, top, right, _ = self.area()
+        win32gui.SetWindowPos(self.window, 0, (left + right - SIZE[0]) // 2, top + TOP, *SIZE, win32con.SWP_NOZORDER | win32con.SWP_NOACTIVATE)
         self.stop_event.wait(1)     # 늦게 그려지는 리본 메뉴까지 원래 모습에 담는다.
 
     def area(self) -> tuple:
@@ -187,7 +189,7 @@ class CaptureBlockTest:
         # 문서가 보일 때의 모습. 이미 캡처에서 제외되어 있으면 알 수 없다.
         before = None if already else ImageGrab.grab(self.area(), all_screens=True)
         if before is not None and self.opened is None:
-            self.opened, self.opened_at = before, f"{datetime.now():%H:%M:%S}"
+            self.opened = before
         number, text = clipboard.change_number(), clipboard.read_text()
         action = {SHORTCUT: capture_tools.snip_shortcut, TOOL: capture_tools.open_snipping_tool,
                   PRINT_SCREEN: capture_tools.print_screen}[method]
@@ -232,38 +234,34 @@ class CaptureBlockTest:
         actual = result[1] + note
         if method == PRINT_SCREEN and alert and copied is None:
             actual += " / 클립보드에 그림이 들어가지 않음"
-        self.prove(method, result[0], actual, screen, bool(alert), hidden, tool, started)
+        self.prove(method, result[0], screen, bool(alert), hidden, tool, started)
         return (result[0], actual, *result[2:])
 
     # --- 증빙 ---
-    def prove(self, method: str, status: str, actual: str, screen, alerted: bool, hidden: bool, tool: int, started: datetime) -> None:
-        """실제 캡처를 원본으로 저장하고, 시도 전과 결과를 나란히 놓은 증빙을 만든다."""
+    def prove(self, method: str, status: str, screen, alerted: bool, hidden: bool, tool: int, started: datetime) -> None:
+        """실제 캡처를 그대로 이 단계의 증빙으로 저장하고, 마지막에 한 장으로 모을 내용을 남긴다."""
         import win32gui
         kind = step_names(self.files)[self.files.index(self.path.name)]
         alert = next(iter(capture_tools.alerts()), 0)
         short = {PASS: "캡처 금지 알림이 뜸" if alerted else "캡처 화면에서 문서가 가려짐", FAIL: "캡처 화면에 문서가 보임",
                  WARNING: "자동으로 판정하지 못함"}[status]
+        middle = screen.width // 2
         attempt = proof_card.Attempt(
-            kind, self.path.name, method, VERDICTS[status], short, actual, f"{started:%Y-%m-%d %H:%M:%S}", self.opened, self.opened_at,
+            kind, self.path.name, method, VERDICTS[status], short, f"{started:%Y-%m-%d %H:%M:%S}", self.opened,
             screen, self.inside(guide_shot.window_rect(self.window)), self.inside(guide_shot.window_rect(alert)) if alert else None,
             hidden, win32gui.GetWindowText(self.window), "{}({})".format(*capture_tools.program_of(self.window)),
-            [(0, 0, *TOOLBAR)] if method == SHORTCUT and tool else
-            [self.inside(guide_shot.window_rect(t)) for t in capture_tools.tool_windows() if method == TOOL])
+            [(middle - TOOLBAR[0] // 2, 0, middle + TOOLBAR[0] // 2, TOOLBAR[1])] if method == SHORTCUT and tool else
+            [self.inside(guide_shot.window_rect(t)) for t in capture_tools.tool_windows() if method == TOOL], "캡처 도구 창" if method == TOOL else "")
         self.attempts.append(attempt)
-        folder = self.recorder.folder / ORIGINALS
-        folder.mkdir(exist_ok=True)
-        if self.opened is not None:
-            self.opened.save(folder / f"{kind}_시도전.png")
-        screen.save(folder / f"{kind}_{method}.png")
-        self.recorder.prove(proof_card.card(attempt, f"계정: {config.REQUESTER_ID}  |  적용된 정책: {self.policy}"),
-                            f"{self.path.name}: {method} 캡처 시도 - {attempt.verdict}")
+        self.recorder.prove(screen, f"{self.path.name}: {method} 캡처 시도 - {attempt.verdict}. {short}")
 
     def summarize(self):
         if not self.attempts:
             return NOT_TESTED, "캡처를 시도한 문서가 없어 만들지 않음"
-        customer = f"고객사: {config.CUSTOMER_NAME}    " if config.CUSTOMER_NAME.strip() else ""
-        lines = [f"{customer}계정: {config.REQUESTER_ID}    PC: {socket.gethostname()}",
-                 f"적용된 {POLICY_NAME} 정책: {self.policy}    확인 시각: {self.attempts[0].time} ~ {self.attempts[-1].time[11:]}"]
+        customer = f"고객사: {config.CUSTOMER_NAME}  |  " if config.CUSTOMER_NAME.strip() else ""
+        files = ", ".join(dict.fromkeys(a.file for a in self.attempts))
+        lines = [f"{customer}문서: {files}  |  계정: {config.REQUESTER_ID}  |  PC: {socket.gethostname()}",
+                 f"적용된 정책: {self.policy}  |  확인 시각: {self.attempts[0].time}"]
         image = proof_card.sheet(self.attempts, METHODS, f"{TEST_NAME} 기능 확인 결과", lines)
         self.recorder.proofs.append(self.recorder.prove(image, "문서와 캡처 방법별 결과를 한 장에 모은 증빙입니다."))
         count = {word: sum(a.verdict == word for a in self.attempts) for word in VERDICTS.values()}
@@ -292,9 +290,20 @@ class CaptureBlockTest:
         handle, self.window, self.launched = self.window, 0, False
         if handle and handle in self.windows():
             with self.recorder.action("창 닫기", self.path.name):
+                self.restore(handle)
                 close_window(handle)
             if not wait_until(lambda: handle not in self.windows(), 10, self.stop_event, FAST):
                 self.get_run().log(f"{self.path.name} 창이 닫히지 않음. 직접 닫아 주세요")
+
+    def restore(self, handle: int) -> None:
+        """원래 크기로 되돌린다. Office는 마지막 창 크기를 기억해, 그대로 닫으면 사용자가 여는 다음 문서도 작게 뜬다."""
+        import win32gui
+        placement, self.placement = self.placement, None
+        if placement:
+            try:
+                win32gui.SetWindowPlacement(handle, placement)
+            except win32gui.error:
+                pass
 
     def clean_up(self) -> None:
         self.stop_event = _Never()      # 중단한 뒤에도 정리는 끝까지 한다.
