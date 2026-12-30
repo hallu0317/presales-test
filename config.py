@@ -73,6 +73,10 @@ WATERMARK_FILE = r"{TEST_FOLDER}\프린트워터마크\워터마크테스트문�
 # 인쇄 제어
 PRINT_BLOCK_FILE = r"{TEST_FILE}"                   # 인쇄를 시도할 xlsx 파일
 
+# 탐색기 복사/이동 통제
+COPY_BLOCK_ITEMS = []       # TEST_FOLDER에서 복사할 파일과 폴더의 이름. 비워 두면 TEST_FILE_NAMES의 문서와 테스트결과 폴더
+COPY_BLOCK_TARGET_FOLDER = "바탕화면"      # 붙여 넣을 곳. "바탕화면" 또는 이미 있는 폴더의 전체 경로 (USB, 네트워크 폴더도 가능)
+
 # 화면캡처 금지. 폴더와 문서는 없으면 자동으로 만들어집니다.
 CAPTURE_BLOCK_FOLDER = r"{TEST_FOLDER}\화면캡처금지"      # 캡처를 시도할 문서를 둘 폴더
 CAPTURE_BLOCK_FILES = ["캡처테스트문서.docx"]      # xlsx, pptx, docx, txt만 가능
@@ -135,6 +139,8 @@ if not (isinstance(GRADE_FILES, dict) and GRADE_FILES and all(isinstance(n, str)
 if not (isinstance(CAPTURE_BLOCK_FILES, (list, tuple)) and CAPTURE_BLOCK_FILES
         and all(isinstance(n, str) and n.lower().endswith((".xlsx", ".pptx", ".docx", ".txt")) for n in CAPTURE_BLOCK_FILES)):
     raise SystemExit('설정 오류: CAPTURE_BLOCK_FILES는 ["문서1.xlsx", "문서2.txt"]처럼 xlsx, pptx, docx, txt 파일 이름만 적어야 합니다.')
+if not (isinstance(COPY_BLOCK_ITEMS, (list, tuple)) and all(isinstance(n, str) and n.strip() and not set(n) & set('\\/:*?"<>|') for n in COPY_BLOCK_ITEMS)):
+    raise SystemExit('설정 오류: COPY_BLOCK_ITEMS는 ["문서1.xlsx", "폴더1"]처럼 TEST_FOLDER에 있는 이름만 적어야 합니다.')
 if not (isinstance(REPORT_FILE_NAME, str) and REPORT_FILE_NAME.lower().endswith(".html") and REPORT_FILE_NAME.lower() != "timeline.html"
         and not set(REPORT_FILE_NAME) & set('\\/:*?"<>|')):
     raise SystemExit('설정 오류: REPORT_FILE_NAME은 "결과보고서.html"처럼 .html로 끝나는 파일 이름만 적어야 합니다. (timeline.html은 사용 중)')

@@ -79,6 +79,40 @@ def select_file(path: Path, timeout: float, stop_event, window_handle: int | Non
     return wait_until(selected_window, timeout, stop_event)
 
 
+def open_folder(path: Path, timeout: float, stop_event) -> int | None:
+    """폴더를 새 탐색기 창으로 열고 창 번호를 돌려준다. 사용자가 열어 둔 창은 쓰지 않는다."""
+    global pending
+    windows = shell_windows()
+    adopt_pending(windows)
+    before = {handle for handle, _, _ in windows}
+    pending = before, path
+    subprocess.Popen(f'explorer.exe "{path}"')
+
+    def new_window():
+        global pending
+        for handle, folder, _ in shell_windows():
+            if handle not in before and folder and same_path(folder, path):
+                opened[handle], pending = (process_of(handle), path), None
+                return handle
+        return None
+
+    return wait_until(new_window, timeout, stop_event)
+
+
+def select_items(handle: int, names: list[str]) -> bool:
+    """열어 둔 탐색기 창에서 names만 모두 고른다. 목록을 불러오는 중이면 False."""
+    for number, _, window in shell_windows():
+        if number == handle:
+            try:
+                document = window.Document
+                for n, name in enumerate(names):        # 첫 항목에서만 이전 선택을 해제한다.
+                    document.SelectItem(document.Folder.ParseName(name), SELECT_ONLY if n == 0 else 1)
+                return sorted(Path(item.Path).name for item in document.SelectedItems()) == sorted(names)
+            except Exception:
+                return False
+    return False
+
+
 def shell_windows() -> list[tuple]:
     """열려 있는 탐색기 창들: (창 번호, 폴더 경로, 창). 경로를 읽을 수 없으면 빈 글자."""
     import win32com.client
