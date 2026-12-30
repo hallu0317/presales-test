@@ -12,3 +12,6 @@ output/
 
 # Office 임시 파일
 ~$*
+
+# 고객사용 패키지 (packaging/build_package.py로 만듦)
+dist/

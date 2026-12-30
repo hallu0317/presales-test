@@ -3,14 +3,16 @@
 테스트 폴더와 문서가 없으면 만든다. 그 밖에는 읽기만 하며, ClouDoc 기능은 실행하지 않는다.
 """
 import sys
+import winreg
 
 import psutil
-from PIL import ImageGrab
+from PIL import Image, ImageGrab
 
 import config
-from automation import drives, test_data
+from automation import capture_tools, drives, edge, pdf_page, test_data
 from automation.screenshot import is_blank
-from tests.base import FAIL, PASS, WARNING, Step, require_box
+from tests.base import FAIL, PASS, WARNING, Step, StepFailed, require_box
+from tests.watermark_test import PRINTER
 
 TEST_NAME = "환경 점검"
 
@@ -29,6 +31,55 @@ def check_client():
         if (process.info["name"] or "").lower() == wanted:
             return PASS, f"{config.CLOUDOC_PROCESS} 실행 중 (PID {process.info['pid']}). 로그인 여부는 확인하지 않음"
     return FAIL, f"{config.CLOUDOC_PROCESS} 프로세스가 없음"
+
+
+def has_office(name: str) -> bool:
+    try:
+        winreg.CloseKey(winreg.OpenKey(winreg.HKEY_CLASSES_ROOT, rf"{name}.Application\CLSID"))
+        return True
+    except OSError:
+        return False
+
+
+def has_edge() -> bool:
+    try:
+        return bool(edge.edge_path())
+    except StepFailed:
+        return False
+
+
+def has_pdf_printer() -> bool:
+    import win32print
+    flags = win32print.PRINTER_ENUM_LOCAL | win32print.PRINTER_ENUM_CONNECTIONS
+    return PRINTER in [printer[2] for printer in win32print.EnumPrinters(flags)]
+
+
+def has_ocr() -> bool:
+    try:
+        pdf_page.read_text(Image.new("RGB", (200, 80), "white"))
+        return True
+    except pdf_page.PdfError:
+        return False
+
+
+# (이름, 있는지 확인하는 함수, 없으면 할 수 없거나 직접 확인해야 하는 테스트)
+PROGRAMS = [
+    ("Excel", lambda: has_office("Excel"), "버전관리, 현재 버전 저장, 문서보안등급, 프린트 워터마크"),
+    ("Word", lambda: has_office("Word"), "화면캡처 금지, 문서보안등급, 보안 정책 테스트"),
+    ("PowerPoint", lambda: has_office("PowerPoint"), "문서보안등급"),
+    ("Edge", has_edge, "문서링크, 대외용 웹링크, 프린트 워터마크, 클립보드 복사 제어"),
+    (PRINTER, has_pdf_printer, "프린트 워터마크, 인쇄 제어"),
+    ("Windows 글자 인식", has_ocr, "프린트 워터마크와 스크린 워터마크의 자동 판정"),
+    ("캡처 도구", lambda: bool(capture_tools.snipping_tool()), "화면캡처 금지의 캡처 도구 항목"),
+]
+
+
+def check_programs():
+    """테스트에 쓰는 프로그램이 이 PC에 있는지 확인한다. 설치하거나 바꾸지 않는다."""
+    missing = [f"{name} (영향: {tests})" for name, exists, tests in PROGRAMS if not exists()]
+    if missing:
+        return WARNING, f"없거나 쓸 수 없음: {' / '.join(missing)}", "필요한 프로그램 없음"
+    return PASS, ", ".join(name for name, *_ in PROGRAMS)
 
 
 def check_config():
@@ -88,6 +139,7 @@ def build_steps() -> list[Step]:
     return [
         Step("Windows 버전", "Windows 10 또는 11", check_windows),
         Step("ClouDoc 클라이언트", "클라이언트 프로세스가 실행 중", check_client),
+        Step("필요한 프로그램", "Office, Edge, PDF 프린터, 글자 인식, 캡처 도구를 쓸 수 있음", check_programs),
         Step("설정값", "config_local.py 필수 항목이 입력됨", check_config),
         Step("문서함", "부서문서함(또는 전사문서함), 개인문서함, 공유문서함이 이름으로 찾아짐", check_boxes),
         *test_data.build_steps(),       # 없는 폴더와 문서만 만들고, 이미 있으면 그대로 둔다.

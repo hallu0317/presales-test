@@ -4,9 +4,12 @@
 config_local.py에 적으세요. (edit_config.bat으로 열기. GitHub에는 올라가지 않음)
 config_local.py에 같은 이름이 있으면 그 값이 우선합니다.
 """
+import os
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent
+# 설정, plan.json, 결과를 두는 폴더. 고객사용 패키지는 프로그램과 나누어 두려고 packaging/start.py가 알려 준다.
+DATA_DIR = Path(os.environ.get("CLOUDOC_AUTOTEST_DATA") or BASE_DIR)
 
 # --- 1. 테스트 환경 정보 (config_local.py에 입력) ---
 CUSTOMER_NAME = ""          # 예: "OO고객사 POC"
@@ -94,14 +97,14 @@ VERSION_RESUME_MINUTES = 15     # [테스트 선택실행]에서 저장한 뒤 �
 
 # --- 8. 보안 정책 테스트 설정 ---
 # 프리세일즈 도구가 만든 plan.json의 위치. 서버, 신청자, 시험 폴더, 적용한 정책이 들어 있습니다.
-PLAN_FILE = BASE_DIR / "plan.json"
+PLAN_FILE = DATA_DIR / "plan.json"
 
 # --- 9. 테스트 완료 보고서 ---
 OPEN_REPORT = True                      # 테스트가 완료되면 보고서를 자동으로 열기. False면 만들기만 하고 열지 않음
 REPORT_FILE_NAME = "결과보고서.html"    # 보고서 파일 이름. 테스트의 결과 폴더(evidence\날짜\시각_테스트이름)에 저장됩니다.
 
 # --- 10. 아래는 보통 바꾸지 않습니다 ---
-EVIDENCE_DIR = BASE_DIR / "evidence"    # 캡처와 실행 로그
+EVIDENCE_DIR = DATA_DIR / "evidence"    # 캡처와 실행 로그
 CAPTURE_HIGHLIGHT = True                # 캡처에서 누를 곳을 빨간 테두리로 표시. False면 표시하지 않음
 
 # False: 주 모니터만 캡처. True: 모든 모니터 캡처 (메신저 등 개인 화면 노출 주의)
