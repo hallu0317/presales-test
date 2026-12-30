@@ -13,7 +13,7 @@ from pathlib import Path
 
 import config
 from automation import drives
-from automation.recorder import Recorder
+from automation.recorder import Recorder, duration_text
 from automation.screenshot import safe_name, wait_settled
 
 PASS = "PASS"
@@ -256,7 +256,7 @@ class TestRun:
 def detail_text(result: StepResult, folder: Path) -> str:
     """단계 하나의 전체 내용과 관련 로그. 메일이나 메신저에 그대로 붙여넣을 수 있는 글자로 만든다."""
     head = [("테스트", result.test_name), ("단계", result.step_name), ("판정", result.status), ("원인", result.cause),
-            ("시작", result.started_at), ("걸린 시간", f"{result.seconds:.2f}초"), ("캡처", result.screenshot),
+            ("시작", result.started_at), ("걸린 시간", duration_text(result.seconds)), ("캡처", result.screenshot),
             ("결과 폴더", str(folder))]
     parts = ["\n".join(f"{name}: {value}" for name, value in head if value),
              f"[기대 결과]\n{result.expected}", f"[실제 결과]\n{result.actual}"]
@@ -281,7 +281,7 @@ def overall(results: list[StepResult]) -> str:
     return next((s for s in (FAIL, WARNING, NOT_TESTED) if s in statuses), PASS if statuses else NOT_TESTED)
 
 
-def summary_text(results: list[StepResult]) -> str:
+def summary_text(results: list[StepResult], seconds: bool = True) -> str:
     s = summarize(results)
     return (f"전체 {s['total']} · 성공 {s[PASS]} · 실패 {s[FAIL]} · 경고 {s[WARNING]} · "
-            f"미실행 {s[NOT_TESTED]} · 성공률 {s['success_rate']}% · {s['seconds']}초")
+            f"미실행 {s[NOT_TESTED]} · 성공률 {s['success_rate']}%" + (f" · {duration_text(s['seconds'])}" if seconds else ""))

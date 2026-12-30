@@ -23,6 +23,16 @@ SHOT_FOLDER = "캡처"
 DONE, ERROR, INFO = "수행", "실패", "기록"
 
 
+def duration_text(seconds: float, digits: int = 2) -> str:
+    """소요 시간. 1분이 넘으면 분 단위도 함께 적는다. 예: 114.08초 (1분 54초)"""
+    text = f"{seconds:.{digits}f}초"
+    whole = round(seconds)
+    if whole < 60:
+        return text
+    hours, minutes = whole // 3600, whole % 3600 // 60
+    return f"{text} ({f'{hours}시간 ' if hours else ''}{minutes}분 {whole % 60}초)"
+
+
 @dataclass
 class Event:
     """타임라인의 한 줄."""
@@ -159,7 +169,7 @@ def timeline_html(test_name, events, results, summary) -> str:
         bad = " class=bad" if r.status == "FAIL" else ""
         rows.append(f"<tr{bad}><td>{number}</td><td>{e(r.step_name)}</td><td class={r.status}>{r.status}</td>"
                     f"<td>{e(r.expected)}</td><td>{e(r.actual)}</td><td>{e(reason)}</td>"
-                    f"<td class=n>{r.seconds:.1f}초</td></tr>")
+                    f"<td class=n>{duration_text(r.seconds, 1)}</td></tr>")
     lines = []
     for v in events:
         style = "bad" if v.status in (ERROR, "FAIL") else "step" if v.kind.startswith("단계") else ""

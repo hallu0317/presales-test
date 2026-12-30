@@ -6,6 +6,7 @@
 import html
 import os
 import threading
+import time
 import traceback
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -13,10 +14,12 @@ from datetime import datetime
 from pathlib import Path
 
 import config
+from automation.recorder import STYLE, duration_text
 from automation.screenshot import safe_name
 from tests.base import NOT_TESTED, TestRun, overall, summary_text
 
 BATCH_NAME = "테스트 선택실행"
+REFRESH_SECONDS = 5     # 실행 중에 열어 둔 결과 모음을 브라우저가 새로 읽는 간격(초)
 FIRST, WAITING, NORMAL = 0, 1, 2        # 실행 순서. 기다리는 테스트를 앞에 두어야 그동안 다른 테스트를 할 수 있다.
 
 
@@ -69,6 +72,9 @@ class BatchRun:
         now = datetime.now()
         self.folder: Path = config.EVIDENCE_DIR / now.strftime("%Y-%m-%d") / f"{now:%H%M%S}_{safe_name(BATCH_NAME)}"
         self.report = self.folder / "timeline.html"
+        self.active: Entry | None = None        # 지금 실행 중인 항목
+        self.running = False
+        self.began, self.elapsed = 0.0, 0.0     # 이번에 시작한 시각, 그 전까지 실행한 시간(초). 중단해 둔 시간은 세지 않는다.
 
     def log(self, message: str) -> None:
         self.on_log(f"{datetime.now():%H:%M:%S} [{BATCH_NAME}] {message}")
@@ -89,6 +95,8 @@ class BatchRun:
                 queue.remove(entry)
             else:
                 entry.run = None
+        self.running, self.began = True, time.monotonic()
+        self.save_report()
         self.log("순서: " + " → ".join(e.item.name for e in ([paused] if paused else []) + queue))
         try:
             while (queue or paused) and not self.stop_event.is_set():
@@ -106,13 +114,16 @@ class BatchRun:
             if paused:      # 중단했어도 멈춰 둔 테스트의 결과와 타임라인을 마무리한다.
                 self.run_one(paused)
         finally:
-            self.write_report()
+            self.elapsed, self.running = self.total_seconds(), False
+            self.save_report()
             self.log("종료: " + ", ".join(f"{e.item.name} {e.status}" for e in self.entries))
             self.log(f"결과 모음: {self.report}")
 
     def run_one(self, entry: Entry, pausable: bool = False) -> None:
         """테스트 하나를 실행하거나 이어서 한다. 어떤 오류가 나도 다음 테스트로 넘어간다."""
         until = None
+        self.active = entry
+        self.save_report()
         try:
             if entry.run is None:
                 steps = entry.item.build(self.stop_event, lambda: entry.run)
@@ -128,28 +139,61 @@ class BatchRun:
         except Exception as error:
             entry.error = f"{type(error).__name__}: {error}"
             self.log(f"{entry.item.name}을(를) 실행하지 못함\n{traceback.format_exc()}")
+        self.active = None
+        self.save_report()      # 전체가 끝나기 전에도 끝난 테스트의 판정을 볼 수 있게 한다.
         self.on_done(entry.run, entry.status, until)
 
     def results(self) -> list:
         return [result for entry in self.entries if entry.run for result in entry.run.results]
 
+    def total_seconds(self) -> float:
+        return self.elapsed + (time.monotonic() - self.began if self.running else 0)
+
+    def state(self, entry: Entry) -> tuple[str, str]:
+        """결과 모음에 적을 (글자, 색). 실행 중에는 아직 하지 않은 테스트를 NOT_TESTED로 적지 않는다."""
+        if entry is self.active:
+            return "실행 중", "WARNING"
+        if self.running and not entry.finished:
+            if entry.run and entry.run.paused_until:
+                return f"{entry.run.paused_until:%H:%M} 이후 이어서 진행", "NOT_TESTED"
+            return "대기 중", "NOT_TESTED"
+        return entry.status, entry.status
+
+    def save_report(self) -> None:
+        """결과 모음을 쓰지 못해도 (디스크 부족, 파일 잠김 등) 테스트는 계속한다."""
+        try:
+            self.write_report()
+        except OSError as error:
+            self.log(f"결과 모음을 저장하지 못함: {error}")
+
     def write_report(self) -> None:
-        """테스트마다 있는 타임라인으로 가는 표."""
+        """테스트마다 있는 타임라인으로 가는 표. 테스트가 시작하고 끝날 때마다 새로 쓴다."""
         e, rows = html.escape, []
         for number, entry in enumerate(self.entries, start=1):
-            link = "실행하지 않음"
-            if entry.run and (entry.run.folder / "timeline.html").is_file():
+            state, color = self.state(entry)
+            shown = entry.run and (entry.finished or entry.run.paused_until or not self.running)
+            link, detail, seconds = "", entry.error, ""
+            if shown and (entry.run.folder / "timeline.html").is_file():
                 target = Path(os.path.relpath(entry.run.folder / "timeline.html", self.folder)).as_posix()
                 link = f'<a href="{e(target)}">타임라인 열기</a>'
-            detail = entry.error or (summary_text(entry.run.results) if entry.run else "")
-            rows.append(f"<tr><td>{number}<td>{e(entry.item.name)}<td class={entry.status}>{entry.status}"
-                        f"<td>{e(detail)}<td>{link}</tr>")
-        from automation.recorder import STYLE
+            if shown and entry.run.results:
+                detail = detail or summary_text(entry.run.results, seconds=False)
+                seconds = duration_text(sum(r.seconds for r in entry.run.results), 1)
+            rows.append(f"<tr><td>{number}<td>{e(entry.item.name)}<td class={color}>{e(state)}"
+                        f"<td>{e(detail)}<td class=n>{seconds}<td>{link}</tr>")
+        done = sum(entry.finished and entry is not self.active for entry in self.entries)
+        head = f"테스트 {len(self.entries)}개 중 {done}개 완료 · 총 소요 시간 {duration_text(self.total_seconds(), 0)}"
+        refresh = ""
+        if self.running:
+            head += f"<br>실행 중입니다. 이 화면은 {REFRESH_SECONDS}초마다 새로 고쳐집니다. ({datetime.now():%H:%M:%S} 기준)"
+            refresh = f'<meta http-equiv=refresh content="{REFRESH_SECONDS}">'
+        text = (f"<!DOCTYPE html><html lang=ko><meta charset=utf-8>{refresh}<title>{BATCH_NAME} 결과</title><style>{STYLE}</style>"
+                f"<h1>{BATCH_NAME} 결과</h1><p>{head}</p>"
+                f"<table><tr><th>#<th>테스트<th>판정<th>내용<th>소요 시간<th>타임라인</tr>{''.join(rows)}</table></html>")
         self.folder.mkdir(parents=True, exist_ok=True)
-        self.report.write_text(
-            f"<!DOCTYPE html><html lang=ko><meta charset=utf-8><title>{BATCH_NAME} 결과</title><style>{STYLE}</style>"
-            f"<h1>{BATCH_NAME} 결과</h1><p>{e(summary_text(self.results()))}</p>"
-            f"<table><tr><th>#<th>테스트<th>판정<th>내용<th>타임라인</tr>{''.join(rows)}</table></html>", encoding="utf-8")
+        fresh = self.report.with_suffix(".tmp")     # 브라우저가 쓰다 만 파일을 읽지 않게 다 쓴 뒤 바꾼다.
+        fresh.write_text(text, encoding="utf-8")
+        fresh.replace(self.report)
 
 
 def close_left_menu() -> None:

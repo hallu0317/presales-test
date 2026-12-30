@@ -22,8 +22,8 @@ WARNING_TITLE = re.compile(r"'(.+)' 보안 문서 열기")
 NO_GRADE = "등급 없음"
 CLOUDOC, OFFICE = ("plusdrive.exe",), ("excel.exe", "powerpnt.exe", "winword.exe")
 
-# config.py에 GRADE_FOLDER가 없으면 테스트 폴더 아래의 '문서보안등급' 폴더를 쓴다.
-FOLDER = getattr(config, "GRADE_FOLDER", str(Path(config.TEST_FOLDER) / "문서보안등급"))
+# GRADE_FOLDER가 비어 있거나 없으면 테스트 폴더 아래의 '문서보안등급' 폴더를 쓴다.
+FOLDER = getattr(config, "GRADE_FOLDER", "") or str(Path(config.TEST_FOLDER) / "문서보안등급")
 GRADED = (("1등급문서.xlsx", "1등급"), ("2등급문서.pptx", "2등급"))
 PLAIN = "일반문서.docx"
 FILE_NAMES = (*(name for name, _ in GRADED), PLAIN)

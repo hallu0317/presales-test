@@ -11,6 +11,7 @@ from pathlib import Path
 from unittest import mock
 
 import config
+from automation.recorder import duration_text
 from tests import batch
 from tests.base import FAIL, NOT_TESTED, PASS, Step, StepFailed, StopRequested, TestRun
 
@@ -177,6 +178,27 @@ class BatchTest(unittest.TestCase):
         run.execute()
         self.assertEqual(self.events, ["처음", "처음", "다음"])
         self.assertEqual(len(run.results()), 2)
+
+    def test_report_is_live(self):
+        seen = {}
+
+        def look(run, verdict, until):
+            seen[run.test_name + ("(멈춤)" if until else "")] = batch_run.report.read_text(encoding="utf-8")
+        batch_run = batch.BatchRun([self.waiting(0.3), self.item("A"), self.item("B")], self.stop,
+                                   on_log=lambda _: None, on_done=look)
+        batch_run.execute()
+        self.assertIn("이후 이어서 진행", seen["자동(멈춤)"])
+        self.assertIn("<td>A<td class=PASS>PASS", seen["A"])
+        self.assertIn("<td>B<td class=NOT_TESTED>대기 중", seen["A"])
+        self.assertTrue(all("http-equiv=refresh" in text and ">NOT_TESTED<" not in text for text in seen.values()))
+        final = batch_run.report.read_text(encoding="utf-8")
+        self.assertNotIn("http-equiv=refresh", final)
+        self.assertIn("3개 중 3개 완료", final)
+
+    def test_duration(self):
+        self.assertEqual([duration_text(s) for s in (0.5, 59.4, 60, 114.08, 714.33, 3725)],
+                         ["0.50초", "59.40초", "60.00초 (1분 0초)", "114.08초 (1분 54초)", "714.33초 (11분 54초)",
+                          "3725.00초 (1시간 2분 5초)"])
 
     def test_single_run_does_not_pause(self):
         item = self.waiting(0.2)
