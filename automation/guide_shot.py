@@ -12,7 +12,7 @@ from pathlib import Path
 from PIL import Image, ImageChops, ImageDraw, ImageGrab, ImageOps
 
 import config
-from automation import uia
+from automation import drives, uia
 from automation.ui_inspect import MENU_CLASS, visible_windows
 
 WINDOW_SIZE = (1000, 680)   # 탐색기와 Edge 창을 이 크기로 맞춰 글자가 잘 보이게 한다.
@@ -20,6 +20,7 @@ WINDOW_PLACE = (40, 30)
 MARGIN = 20                 # 그림 바깥쪽 흰 여백
 PAD = 12                    # 오려낼 때 내용 주위에 남기는 간격
 RED, LINE = (226, 32, 32), 2
+TITLE_SIZE, TITLE_GAP = 18, 30    # 그림 위에 적는 위치와 이름의 글자 크기, 줄 간격
 HIGHLIGHT = getattr(config, "CAPTURE_HIGHLIGHT", True)  # False면 빨간 테두리를 그리지 않는다.
 
 
@@ -98,8 +99,8 @@ def bring_to_front(handle: int) -> None:
 
 
 # --- 그림 만들기 ---
-def save(path: Path, areas, marks=(), crop=None) -> None:
-    """areas(창과 메뉴)만 남긴 그림을 저장한다. crop이 있으면 그 범위로 자른다."""
+def save(path: Path, areas, marks=(), crop=None, title=()) -> None:
+    """areas(창과 메뉴)만 남긴 그림을 저장한다. crop이 있으면 그 범위로 자른다. title: 그림 위에 적을 (항목, 내용)"""
     areas = [a for a in areas if a[2] - a[0] > 10 and a[3] - a[1] > 10]
     if not areas:
         raise RuntimeError("캡처할 창이 없음")
@@ -124,7 +125,27 @@ def save(path: Path, areas, marks=(), crop=None) -> None:
                            outline=RED, width=LINE)
     image = ImageOps.expand(image, 1, (208, 213, 219))
     path.parent.mkdir(parents=True, exist_ok=True)
-    ImageOps.expand(image, MARGIN, "white").save(path)
+    with_title(ImageOps.expand(image, MARGIN, "white"), title).save(path)
+
+
+def with_title(image: Image.Image, title) -> Image.Image:
+    """캡처를 건드리지 않고 그 위쪽 여백에 위치와 이름을 크게 적는다. 화면의 작은 글자를 읽지 않아도 알 수 있게 한다."""
+    if not title:
+        return image
+    from automation.proof_card import INK, SOFT, font, wrap      # proof_card도 이 파일을 쓴다.
+    bold, plain = font(TITLE_SIZE, True), font(TITLE_SIZE)
+    left = MARGIN + round(max(plain.getlength(name) for name, _ in title)) + 16
+    lines = [(name, wrap(text, bold, image.width - left - MARGIN, 3)) for name, text in title]
+    height = MARGIN + sum(TITLE_GAP * (text.count("\n") + 1) for _, text in lines)
+    page = Image.new("RGB", (image.width, image.height + height - MARGIN // 2), "white")
+    page.paste(image, (0, page.height - image.height))
+    draw, y = ImageDraw.Draw(page), MARGIN
+    for name, text in lines:
+        draw.text((MARGIN, y), name, font=plain, fill=SOFT)
+        for line in text.split("\n"):
+            draw.text((left, y), line, font=bold, fill=INK)
+            y += TITLE_GAP
+    return page
 
 
 # --- 화면별 범위 ---
@@ -146,6 +167,26 @@ def name_rect(row, path: Path) -> tuple:
     height = name[3] - name[1]
     width = int(height * (1.4 + sum(0.36 if c.isascii() else 0.62 for c in path.name)))
     return left, name[1], min(name[2], left + width), name[3]
+
+
+def menu_x(crumbs, name: tuple, row: tuple) -> int | None:
+    """우클릭할 가로 위치. 메뉴는 누른 곳의 오른쪽에 열리므로, 이름과 경로의 오른쪽을 눌러야 둘 다 보인다.
+
+    같은 줄 안에 그럴 자리가 없으면 None.
+    """
+    x = max(name[2], crumbs[2] if crumbs else 0) + PAD
+    return x if x < row[2] - PAD else None
+
+
+def menu_x_of(handle: int, row, path: Path) -> int | None:
+    return menu_x(address_crumbs(uia.elements(handle), path.drive), name_rect(row, path), rect_of(row))
+
+
+def place_title(path: Path, files=()) -> list[tuple]:
+    """그림 위에 적을 위치와 이름. 예: [("위치", "부서문서함 (Y:) > 자동화도구테스트"), ("폴더", "공유폴더")]"""
+    box = drives.box_of(path)
+    where = " > ".join([f"{box} ({path.drive})" if box else path.drive, *path.parent.parts[1:]])
+    return [("위치", where), ("폴더" if not files and path.is_dir() else "파일", ", ".join(p.name for p in files or [path]))]
 
 
 def row_icon(handle: int, path: Path):
@@ -192,7 +233,7 @@ def explorer_view(handle: int, path: Path, menu_marks=(), files=()) -> dict:
     if names:
         marks.append(union(names))
     if not lists or not crumbs:  # 구조가 다른 탐색기는 창 전체를 담는다.
-        return {"areas": [frame, *menus], "marks": [*marks, *menu_marks], "crop": None}
+        return {"areas": [frame, *menus], "marks": [*marks, *menu_marks], "crop": None, "title": place_title(path, files)}
     left = min(crumbs[0], rect_of(lists[0])[0]) - PAD
     seen = [rect_of(r) for r in rows] or [rect_of(lists[0])]
     right, bottom = max(r[2] for r in seen), max(r[3] for r in seen)
@@ -202,7 +243,10 @@ def explorer_view(handle: int, path: Path, menu_marks=(), files=()) -> dict:
         bottom = max(bottom, *(m[3] + 60 for m in menu_marks))
         menus = [(m[0], m[1], m[2], min(m[3], bottom + PAD)) for m in menus]
     crop = (left, crumbs[1] - PAD, right + PAD, bottom + PAD)
-    return {"areas": [frame, *menus], "marks": [*marks, *menu_marks], "crop": crop}
+    # 주소가 파일 목록보다 왼쪽에서 시작하면 왼쪽 폴더 목록의 끝부분이 함께 잘려 나오므로, 목록 아래쪽은 목록부터만 남긴다.
+    files_left, files_top = rect_of(lists[0])[:2]
+    shown = [(frame[0], frame[1], frame[2], files_top), (max(frame[0], files_left), files_top, frame[2], frame[3])]
+    return {"areas": [*shown, *menus], "marks": [*marks, *menu_marks], "crop": crop, "title": place_title(path, files)}
 
 
 def address_crumbs(items, drive: str):
@@ -210,7 +254,7 @@ def address_crumbs(items, drive: str):
     for bar in items:
         info = bar.element_info
         if info.control_type == "ToolBar" and info.automation_id == "1001" and re.match(r"(주소|Address):", uia.name_of(bar)):
-            parts = uia.elements(bar, "SplitButton", "Button")
+            parts = uia.elements(bar, "SplitButton", "Button", "MenuItem")     # 마지막 폴더는 MenuItem일 때가 있다.
         elif info.automation_id == "PART_BreadcrumbBar" or info.class_name.endswith("BreadcrumbBar"):  # Windows 11
             parts = uia.elements(bar, "SplitButton", "Button", "ListItem", "Text")
         else:

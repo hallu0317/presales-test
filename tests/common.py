@@ -4,7 +4,7 @@ import time
 from pathlib import Path
 
 import config
-from automation import agent_tray, drives, explorer, guide_shot, uia
+from automation import agent_tray, desktop, drives, explorer, guide_shot, uia
 from automation.ui_inspect import MENU_CLASS, read_tree, visible_windows
 from automation.window_control import DIALOG_CLASS, wait_until
 from tests.base import PASS, FeatureMissing, StepFailed, require_box
@@ -119,6 +119,8 @@ class FileMenuTest:
 
         클라이언트 버전과 켜진 모듈에 따라 위치가 다르므로 첫 메뉴, parent 안, 나머지 ClouDoc 메뉴 안의 순서로 찾는다.
         """
+        if self.recorder.clean:     # 메뉴를 연 뒤에 알림을 치우면 메뉴가 닫힌다.
+            desktop.dismiss_notices()
         with self.recorder.action("우클릭", self.file.name):
             clicked = explorer.right_click_selected(self.explorer_window, self.file, 5, self.stop_event)
         self.wait_menu(label, *([parent] if parent else []))

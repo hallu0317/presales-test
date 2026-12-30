@@ -117,6 +117,9 @@ REPORT_FILE_NAME = "결과보고서.html"    # 보고서 파일 이름. 테스�
 # --- 10. 아래는 보통 바꾸지 않습니다 ---
 CAPTURE_HIGHLIGHT = True                # 캡처에서 누를 곳을 빨간 테두리로 표시. False면 표시하지 않음
 
+# 테스트를 시작할 때 탐색기 창을 닫고 다른 창을 최소화하며, 캡처할 때 Windows 알림을 알림 센터로 보냄. False면 창을 건드리지 않음
+CLEAR_SCREEN = True
+
 # False: 주 모니터만 캡처. True: 모든 모니터 캡처 (메신저 등 개인 화면 노출 주의)
 CAPTURE_ALL_SCREENS = False
 
