@@ -17,7 +17,7 @@ import config
 from automation import clipboard, drives, ui_inspect
 from automation.recorder import SHOT_FOLDER, duration_text
 from automation.screenshot import safe_name
-from tests import (batch, environment_check, export_test, grade_test, link_test, policy_test, report,
+from tests import (batch, capture_block_test, environment_check, export_test, grade_test, link_test, policy_test, report,
                    screen_watermark_test, share_test, version_test, watermark_test, web_link_test)
 from tests.base import FAIL, NOT_TESTED, PASS, WARNING, StepFailed, TestRun, detail_text, summary_text
 
@@ -30,8 +30,8 @@ CATEGORIES = [
     ("일반 모듈 관리", [("문서링크", "start_link"), ("폴더 공유", "start_share"),
                   ("버전관리 (자동)", "start_version_auto"), ("현재 버전 저장", "start_version_manual"),
                   ("개인정보보호", None)]),
-    ("DiskLock", [("문서반출", "start_export")]),
-    ("DiskLock Plus", [("화면캡처 금지", "policy:캡처금지"), ("클립보드 복사 제어", "policy:클립보드"),
+    ("DiskLock", [("문서반출", "start_export"), ("웹반출 예외정책", None), ("파일수집", None)]),
+    ("DiskLock Plus", [("화면캡처 금지", "start_capture_block"), ("클립보드 복사 제어", "policy:클립보드"),
                        ("프린트 워터마크", "start_watermark"), ("인쇄 제어", "policy:인쇄제어"),
                        ("인쇄 로그", None), ("스크린 워터마크", "start_screen_watermark")]),
     ("PC로그", [("PC로그", None)]),
@@ -91,6 +91,8 @@ def batch_item(name, action):
         "start_watermark": lambda: (module_item(name, watermark_test), "테스트 파일을 PDF로 인쇄해 확인. 테스트 파일이 열려 있으면 먼저 닫아야 함"),
         "start_screen_watermark": lambda: (module_item(name, screen_watermark_test, watch=""),
                                            "정책 보기에서 적용 여부를 확인하고, 적용됐으면 흰 화면을 잠깐 띄워 확인. 미적용이면 실패로 보지 않음"),
+        "start_capture_block": lambda: (module_item(name, capture_block_test, watch="", stop_on_fail=False),
+                                        "Word 문서를 열어 캡처를 시도. 약 30초 걸리고 클립보드가 바뀔 수 있음. 미적용이면 실패로 보지 않음"),
         "start_web_link": lambda: (module_item(name, web_link_test), "실제 결재 신청과 대외용 웹링크 생성"),
     }[action]()
 
@@ -505,6 +507,14 @@ class MainWindow(QMainWindow):
         self.start_test(screen_watermark_test.TEST_NAME, screen_watermark_test.build_steps(stop_event, lambda: self.worker.test_run),
                         stop_event=stop_event)
 
+    def start_capture_block(self):
+        names = "\n".join(config.CAPTURE_BLOCK_FILES)
+        self.confirm_and_start(
+            capture_block_test, "화면 캡처 금지 정책이 적용된 계정이면, 문서를 열고 세 가지 방법으로 캡처를 시도합니다.",
+            f"{names}\n캡처 방법: {', '.join(capture_block_test.METHODS)}\n걸리는 시간: 약 30초",
+            "흰 화면이 뜨고 클립보드의 내용이 바뀔 수 있습니다. 열려 있는 다른 문서와 캡처 도구는 닫지 않습니다.",
+            f"폴더: {drives.show(config.CAPTURE_BLOCK_FOLDER)}", watch="", stop_on_fail=False)
+
     def start_version_auto(self):
         minutes = version_test.WAIT_MINUTES
         self.confirm_and_start(
@@ -543,7 +553,7 @@ class MainWindow(QMainWindow):
             # 항목끼리 독립적이라 하나가 실패해도 계속한다. 화면 감시는 캡처금지 판정을 흐릴 수 있어 끈다.
             self.start_test(title, steps, stop_on_fail=False, stop_event=stop_event)
 
-    def confirm_and_start(self, module, effect, details, note, target):
+    def confirm_and_start(self, module, effect, details, note, target, watch="screen", stop_on_fail=True):
         """서버에 영향을 주는 테스트는 내용을 보여 주고 확인을 받은 뒤 시작한다."""
         answer = QMessageBox.warning(
             self, module.TEST_NAME,
@@ -555,7 +565,7 @@ class MainWindow(QMainWindow):
         if answer == QMessageBox.StandardButton.Ok:
             stop_event = threading.Event()
             steps = module.build_steps(stop_event, lambda: self.worker.test_run)
-            self.start_test(module.TEST_NAME, steps, stop_event=stop_event, watch="screen")
+            self.start_test(module.TEST_NAME, steps, stop_on_fail=stop_on_fail, stop_event=stop_event, watch=watch)
 
     def start_batch(self):
         window = SelectWindow(self, self.chosen)

@@ -8,12 +8,13 @@ from datetime import datetime
 from PIL import ImageGrab, ImageOps
 
 import config
-from automation import agent_tray, guide_shot, pdf_page
+from automation import guide_shot, pdf_page
 from automation.screenshot import is_blank
 from automation.ui_inspect import visible_windows
 from automation.white_screen import WhiteScreen
 from automation.window_control import wait_until
-from tests.base import FAIL, PASS, WARNING, FeatureMissing, Step, StepFailed
+from tests.base import FAIL, PASS, WARNING, Step
+from tests.common import applied_policy
 from tests.watermark_test import same_letters
 
 TEST_NAME = "스크린 워터마크"
@@ -92,31 +93,11 @@ class ScreenWatermarkTest:
 
     # --- 1. 정책 ---
     def check_policy(self):
-        try:
-            with self.recorder.action("에이전트 메뉴", agent_tray.POLICY_MENU):
-                handle, background = agent_tray.open_policy(self.stop_event)
-            policies = agent_tray.read_policies(handle, self.stop_event)
-            self.recorder.guide(f"정책 보기에서 {POLICY_NAME}의 '적용된 정책'을 확인합니다.", lambda: {
-                "areas": [guide_shot.window_rect(handle)], "marks": self.policy_row(handle)})
-        finally:
-            agent_tray.close_policy(self.stop_event)
-        if not policies:
-            raise StepFailed("정책 읽기 실패", "정책 보기 창의 목록을 읽지 못함")
-        if POLICY_NAME not in policies:
-            raise FeatureMissing("정책 항목 없음", f"정책 보기에 '{POLICY_NAME}' 항목이 없음. 표시된 정책: {', '.join(policies)}")
-        self.policy, changed = policies[POLICY_NAME]
-        if not self.policy:
-            raise StepFailed("정책 읽기 실패", f"'{POLICY_NAME}'의 적용된 정책이 비어 있음")
-        how = "마우스와 키보드 없이 확인" if background else "에이전트 우클릭으로 확인"
+        self.policy, changed, how = applied_policy(POLICY_NAME, self.recorder, self.stop_event)
         if not applied(self.policy):
             self.get_run().skip_reason = f"{POLICY_NAME} 정책이 적용되지 않은 계정이라 확인하지 않음"
             return PASS, f"정책 미적용 계정. 적용된 정책: '{self.policy}' ({how})", CAUSE_NOT_APPLIED
         return PASS, f"정책 적용 계정. 적용된 정책: '{self.policy}', 수정시간: {changed} ({how})"
-
-    @staticmethod
-    def policy_row(handle: int) -> list:
-        from automation import uia
-        return [guide_shot.rect_of(row) for row in uia.elements(handle, "ListItem") if uia.name_of(row) == POLICY_NAME]
 
     # --- 2. 워터마크 ---
     def check_watermark(self):

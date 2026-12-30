@@ -4,7 +4,7 @@ import time
 from pathlib import Path
 
 import config
-from automation import drives, explorer, guide_shot, uia
+from automation import agent_tray, drives, explorer, guide_shot, uia
 from automation.ui_inspect import MENU_CLASS, read_tree, visible_windows
 from automation.window_control import DIALOG_CLASS, wait_until
 from tests.base import PASS, FeatureMissing, StepFailed, require_box
@@ -19,16 +19,17 @@ CLOUDOC_MENUS = ("반출 신청", "외부DRM 반출 신청", "링크 공유", "�
                  "버전 관리", "현재 버전 저장", "대용량 서버 작업", "게스트 관리", "파일 검색", "UNC 복사")
 
 OFFICE = ("excel.exe", "powerpnt.exe", "winword.exe")
+NOTEPAD = ("notepad.exe",)
 
 
 def windows_of(names) -> list[dict]:
     return [w for w in visible_windows() if w["exe"].lower().rsplit("\\", 1)[-1] in names]
 
 
-def document_windows(path: Path) -> list[int]:
-    """path를 연 Office 창. 제목은 '1등급문서.xlsx - Excel' 또는 '1등급문서 - Excel'."""
+def document_windows(path: Path, programs=OFFICE) -> list[int]:
+    """path를 연 문서 창. (따로 정하지 않으면 Office만) 제목은 '1등급문서.xlsx - Excel' 또는 '1등급문서 - Excel'."""
     pattern = re.compile(rf"{re.escape(path.stem)}({re.escape(path.suffix)})?(\s.*)?", re.I)
-    return [w["handle"] for w in windows_of(OFFICE) if pattern.fullmatch(w["title"])]
+    return [w["handle"] for w in windows_of(programs) if pattern.fullmatch(w["title"])]
 
 
 def close_window(handle: int) -> None:
@@ -39,6 +40,29 @@ def close_window(handle: int) -> None:
     import win32con
     import win32gui
     win32gui.PostMessage(handle, win32con.WM_SYSCOMMAND, win32con.SC_CLOSE, 0)
+
+
+def applied_policy(name: str, recorder, stop_event) -> tuple[str, str, str]:
+    """에이전트의 정책 보기에서 name의 (적용된 정책, 수정시간, 확인한 방법)을 읽고 창을 닫는다."""
+    def row(handle: int) -> list:
+        return [guide_shot.rect_of(r) for r in uia.elements(handle, "ListItem") if uia.name_of(r) == name]
+
+    try:
+        with recorder.action("에이전트 메뉴", agent_tray.POLICY_MENU):
+            handle, background = agent_tray.open_policy(stop_event)
+        policies = agent_tray.read_policies(handle, stop_event)
+        recorder.guide(f"정책 보기에서 {name}의 '적용된 정책'을 확인합니다.", lambda: {
+            "areas": [guide_shot.window_rect(handle)], "marks": row(handle)})
+    finally:
+        agent_tray.close_policy(stop_event)
+    if not policies:
+        raise StepFailed("정책 읽기 실패", "정책 보기 창의 목록을 읽지 못함")
+    if name not in policies:
+        raise FeatureMissing("정책 항목 없음", f"정책 보기에 '{name}' 항목이 없음. 표시된 정책: {', '.join(policies)}")
+    policy, changed = policies[name]
+    if not policy:
+        raise StepFailed("정책 읽기 실패", f"'{name}'의 적용된 정책이 비어 있음")
+    return policy, changed, "마우스와 키보드 없이 확인" if background else "에이전트 우클릭으로 확인"
 
 
 class FileMenuTest:

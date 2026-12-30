@@ -243,7 +243,7 @@ class TestRun:
             self.log(traceback.format_exc())
         result.seconds = round(time.perf_counter() - start, 2)
 
-        if result.status == FAIL and not self.recorder.external:
+        if result.status == FAIL and not self.recorder.external and not self.recorder.proved:
             wait_settled(3)  # 늦게 그려지는 창이나 오류 팝업까지 증빙에 담는다.
             self.recorder.failure()
         if result.status == PASS and self.recorder.shot_error:  # 증빙이 없으면 PASS로 확정하지 않는다.

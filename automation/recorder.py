@@ -57,11 +57,14 @@ class Recorder:
         self.lock = threading.RLock()
         self.shots = 0              # 저장한 캡처 수
         self.step_shot = ""         # 현재 단계의 마지막 캡처
+        self.proved = False
         self.shot_error = ""        # 현재 단계에서 캡처하지 못한 이유
+        self.proofs: list[Path] = []    # 완료 보고서에 그대로 보여 줄 증빙 그림
         self.external = False       # True = 다른 프로그램이 캡처하는 중이라 이쪽에서는 화면을 찍지 않는다.
 
     def start_step(self, name: str) -> None:
         self.step, self.step_shot, self.shot_error = name, "", ""
+        self.proved = False         # True = 결과를 보여 주는 증빙이 이미 있어, 실패해도 전체 화면을 따로 찍지 않는다.
 
     def record(self, kind: str, action: str, target: str = "", status: str = INFO,
                error: str = "", shot: str = "") -> Event:
@@ -134,6 +137,17 @@ class Recorder:
             shutil.copyfile(source, self.folder / name)
             self.step_shot = name
             return self.record("캡처", caption, shot=name)
+
+    def prove(self, image, caption: str) -> Path:
+        """판정까지 적어 넣은 증빙 그림을 현재 단계의 캡처로 저장한다."""
+        with self.lock:
+            name = self.new_shot()
+            path = self.folder / name
+            path.parent.mkdir(exist_ok=True)
+            image.save(path)
+            self.step_shot, self.proved = name, True
+            self.record("캡처", caption, shot=name)
+            return path
 
     @contextmanager
     def action(self, name: str, target: str):
