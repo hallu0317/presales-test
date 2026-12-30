@@ -26,6 +26,8 @@ MENU_PARENT, MENU_LIST, MENU_SAVE = "파일 관리", "버전 관리", "현재 �
 # config.py에 아래 이름이 없으면 오른쪽의 기본값을 쓴다. (이전 config.py도 그대로 사용할 수 있다)
 FILE = getattr(config, "VERSION_FILE", str(Path(config.TEST_FOLDER) / "버전관리" / "버전관리_테스트파일.xlsx"))
 WAIT_MINUTES = getattr(config, "VERSION_WAIT_MINUTES", 10)      # 자동 버전이 목록에 나타나기까지 기다릴 시간(분)
+# 테스트 선택실행에서는 이 시간(분) 동안 다른 테스트를 먼저 진행하고, 지나면 이어서 확인한다.
+RESUME_MINUTES = max(WAIT_MINUTES, getattr(config, "VERSION_RESUME_MINUTES", 15))
 EXTRA_MINUTES = 10      # 그래도 없으면 더 기다려 보는 시간(분). 서버가 10분마다 한꺼번에 반영하기 때문이다.
 RETRY_SECONDS = 60      # 더 기다리는 동안 목록을 다시 열어 보는 간격(초)
 NOTICE_SECONDS = 10     # 확인을 시작하기 몇 초 전에 마우스를 놓으라고 알릴지
@@ -61,8 +63,10 @@ def has_lightning(image) -> bool:
 
 
 class VersionTest(FileMenuTest):
-    def __init__(self, stop_event, get_run):
+    def __init__(self, stop_event, get_run, wait_minutes=WAIT_MINUTES, close_after=False):
+        """close_after: 실패해도 버전 관리 창을 남기지 않는다. (뒤에 다른 테스트가 이어질 때)"""
         super().__init__(stop_event, get_run)
+        self.wait_minutes, self.close_after = wait_minutes, close_after
         self.file = drives.resolve(FILE)
         self.window = 0             # '버전 관리' 창
         self.old = set()            # 수정하기 전에 있던 버전의 날짜
@@ -77,9 +81,9 @@ class VersionTest(FileMenuTest):
             Step("버전파일준비", "버전관리 폴더와 테스트 파일이 있음", self.prepare_file),
             Step("이전버전확인", "수정하기 전의 버전 목록을 읽음", self.read_old),
             Step("파일수정저장", "Excel에서 한 줄을 추가하고 저장함", self.edit_file),
-            Step("반영대기", f"저장 후 {WAIT_MINUTES}분이 지날 때까지 기다림", self.wait_auto),
-            Step("버전관리메뉴", f"우클릭 메뉴나 '{MENU_PARENT}' 아래의 '{MENU_LIST}'에서 버전 목록이 열림", self.open_list_step),
-            Step("버전목록확인", "이번에 저장한 뒤의 자동 버전이 목록에 있음", self.check_auto),
+            Step("반영대기", f"저장 후 {self.wait_minutes}분이 지날 때까지 기다림", self.wait_auto, self.ready_at, True),
+            Step("버전관리메뉴", f"우클릭 메뉴나 '{MENU_PARENT}' 아래의 '{MENU_LIST}'에서 버전 목록이 열림", self.open_list_step, repeatable=True),
+            Step("버전목록확인", "이번에 저장한 뒤의 자동 버전이 목록에 있음", self.check_auto, repeatable=True),
             Step("버전복원", "복원이 완료되었다는 안내가 표시됨", self.restore),
             Step("복원파일확인", "같은 폴더에 복원된 파일이 있고 내용이 맞음", self.check_restored_auto),
         ]
@@ -125,6 +129,8 @@ class VersionTest(FileMenuTest):
         self.file = require_box(FILE, "VERSION_FILE")
         if version_windows() or save_windows():
             raise StepFailed("창 중복", f"'{MENU_LIST}' 또는 '{MENU_SAVE}' 창이 이미 열려 있음. 닫고 다시 실행하세요")
+        if self.close_after:
+            self.get_run().cleanup = self.close_leftover
         if self.file.is_file():
             return PASS, f"이미 있어 만들지 않음: {self.file}"
         try:
@@ -192,6 +198,15 @@ class VersionTest(FileMenuTest):
             raise StepFailed("화면 전환 실패", f"'{MENU_LIST}' 창이 닫히지 않음")
         self.window = 0
 
+    def close_leftover(self) -> None:
+        """테스트가 중간에 끝나 남은 버전 관리 창을 닫는다. 시작할 때 없었으므로 모두 이 테스트가 연 창이다."""
+        import win32con
+        import win32gui
+        for _ in range(8 if self.stop_event.is_set() else 1):     # 메뉴를 누른 직후 중단하면 창이 늦게 뜬다.
+            for window in version_windows():
+                win32gui.PostMessage(window, win32con.WM_CLOSE, 0, 0)
+            time.sleep(0.5)
+
     def alert(self):
         """페이지의 알림창 (문구, 확인 버튼). 없으면 None."""
         for box in uia.elements(self.window, "Window"):
@@ -246,12 +261,15 @@ class VersionTest(FileMenuTest):
             kernel.SetThreadExecutionState(0x80000000)
         time.sleep(0.5)     # 팝업이 화면에서 사라질 시간
 
+    def ready_at(self) -> datetime:
+        return self.saved_at + timedelta(minutes=self.wait_minutes)
+
     def wait_auto(self):
-        ready = self.saved_at + timedelta(minutes=WAIT_MINUTES)
+        ready = self.ready_at()
         self.recorder.record("안내", "자동 버전 반영 대기", f"{ready:%H:%M:%S}에 확인을 시작함")
         self.countdown(time.monotonic() + max(0, (ready - datetime.now()).total_seconds()),
                        f"파일을 {self.saved_at:%H:%M:%S}에 저장했습니다.\n"
-                       f"자동 버전은 약 {WAIT_MINUTES}분 뒤에 목록에 나타나므로, {ready:%H:%M:%S}에 자동으로 확인합니다.")
+                       f"자동 버전은 약 {WAIT_MINUTES}분 뒤에 만들어지므로, {ready:%H:%M:%S}에 자동으로 확인합니다.")
         return PASS, f"{self.saved_at:%H:%M:%S} 저장 → {datetime.now():%H:%M:%S}까지 기다림"
 
     # --- 현재 버전 저장 4~5 ---
@@ -423,4 +441,6 @@ class VersionTest(FileMenuTest):
 
 # main.py가 다른 테스트와 같은 방식으로 실행할 수 있게 이름과 단계를 묶는다.
 AUTO = SimpleNamespace(TEST_NAME=AUTO_NAME, build_steps=lambda stop, get_run: VersionTest(stop, get_run).auto_steps())
+AUTO_BATCH = SimpleNamespace(       # 테스트 선택실행용
+    TEST_NAME=AUTO_NAME, build_steps=lambda stop, get_run: VersionTest(stop, get_run, RESUME_MINUTES, True).auto_steps())
 MANUAL = SimpleNamespace(TEST_NAME=MANUAL_NAME, build_steps=lambda stop, get_run: VersionTest(stop, get_run).manual_steps())

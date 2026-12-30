@@ -20,6 +20,7 @@ PASS = "PASS"
 FAIL = "FAIL"
 WARNING = "WARNING"
 NOT_TESTED = "NOT_TESTED"
+STOPPED = "사용자가 중단함"
 
 
 class StopRequested(Exception):
@@ -63,6 +64,10 @@ class Step:
     name: str
     expected: str
     action: Callable[[], tuple]
+    # 오래 기다리는 단계만 쓴다: 기다림이 끝나는 시각. '테스트 선택실행'은 그때까지 다른 테스트를 먼저 진행한다.
+    ready_at: Callable[[], datetime] | None = None
+    # 중단됐을 때 기다리는 단계(ready_at)로 돌아가 다시 해도 되는 단계. (읽기만 하는 단계)
+    repeatable: bool = False
 
 
 @dataclass
@@ -108,6 +113,8 @@ class TestRun:
         self.watch = watch
         self.watcher = None
         self.missing = False    # 이 환경에 없는 기능이라 나머지 단계를 실행하지 않음
+        self.skip_reason = ""   # 나머지 단계를 실행하지 않는 이유
+        self.paused_until: datetime | None = None       # 기다리는 단계 앞에서 멈췄으면 이어서 할 시각
         self.cleanup = None     # 중단하거나 끝났을 때 한 번 부르는 함수 (따로 실행한 프로그램 정리)
         self.lines: list[str] = []      # 지금까지의 실행 로그
         self.log_lock = threading.Lock()  # 화면 감시 스레드도 같은 로그에 쓴다.
@@ -120,9 +127,15 @@ class TestRun:
             self.lines.append(line)
         self.on_log(line)
 
-    def execute(self) -> list[StepResult]:
+    def execute(self, pausable: bool = False) -> list[StepResult]:
+        """단계를 차례로 실행한다.
+
+        pausable: 오래 기다리는 단계(ready_at) 앞에서 멈추고 paused_until을 정한 뒤 돌아온다.
+        다시 부르면 남은 단계부터 이어서 실행하며, 결과는 같은 폴더와 타임라인에 쌓인다.
+        """
+        self.paused_until = None
         self.folder.mkdir(parents=True, exist_ok=True)
-        self.log(f"[{self.test_name}] 시작")
+        self.log(f"[{self.test_name}] {'이어서 진행' if self.results else '시작'}")
         if self.watch != "tree":    # 기능 모니터링은 사용자가 쓰는 화면을 기록하므로 창을 닫지 않는다.
             self.close_explorers("이전 테스트가 남긴")
         if self.watch:
@@ -130,9 +143,9 @@ class TestRun:
             self.watcher = ScreenWatcher(self.recorder, save_tree=self.watch == "tree")
             self.watcher.start()
         try:
-            self._run_steps()
+            self._run_steps(pausable)
         finally:
-            if self.cleanup:
+            if self.cleanup and not self.paused_until:
                 try:
                     self.cleanup()
                 except Exception:  # 정리에 실패해도 보고서는 남긴다.
@@ -140,12 +153,30 @@ class TestRun:
             if self.watcher:
                 self.watcher.stop()
             if self.watch != "tree":
-                self.close_explorers("테스트가 연", keep_last=True)
+                # 이어서 할 때는 창을 새로 열므로, 멈출 때는 다른 테스트에 방해되지 않게 모두 닫는다.
+                self.close_explorers("테스트가 연", keep_last=not self.paused_until)
             summary = summary_text(self.results)
             path = self.recorder.write_timeline(self.results, summary)
-            self.log(f"[{self.test_name}] 종료: {summary}")
+            state = f"{self.paused_until:%H:%M:%S}까지 멈춤" if self.paused_until else "종료"
+            self.log(f"[{self.test_name}] {state}: {summary}")
             self.log(f"타임라인: {path}")
         return self.results
+
+    @property
+    def interrupted(self) -> bool:
+        """사용자가 중단해 끝까지 하지 못했는지."""
+        return any(r.status == NOT_TESTED and r.actual == STOPPED for r in self.results)
+
+    def rewind(self) -> bool:
+        """중단된 실행을 기다리는 단계 앞으로 되돌린다. 그럴 수 없어 처음부터 다시 해야 하면 False."""
+        stopped = next((n for n, r in enumerate(self.results) if r.actual == STOPPED), None)
+        waiting = next((n for n, s in enumerate(self.steps) if s.ready_at), None)
+        if stopped is None or waiting is None or stopped < waiting or not self.steps[stopped].repeatable:
+            return False
+        del self.results[waiting:]
+        self.skip_reason = ""
+        self.paused_until = self.steps[waiting].ready_at()
+        return True
 
     def close_explorers(self, which: str, keep_last: bool = False) -> None:
         """테스트가 연 탐색기 창을 닫는다. keep_last: 결과를 볼 수 있게 마지막에 보여 준 창은 남긴다."""
@@ -158,21 +189,24 @@ class TestRun:
         if count:
             self.log(f"{which} 탐색기 창 {count}개를 닫음" + (" (마지막 창은 남김)" if keep_last else ""))
 
-    def _run_steps(self) -> None:
-        skip_reason = ""
-        for number, step in enumerate(self.steps, start=1):
+    def _run_steps(self, pausable: bool) -> None:
+        done = len(self.results)        # 멈췄다가 이어서 하면 이미 끝난 단계는 건너뛴다.
+        for number, step in enumerate(self.steps[done:], start=done + 1):
             if self.stop_event.is_set():
-                skip_reason = "사용자가 중단함"
+                self.skip_reason = STOPPED
+            if pausable and step.ready_at and not self.skip_reason and step.ready_at() > datetime.now():
+                self.paused_until = step.ready_at()
+                return
             first_line = len(self.lines)
-            if skip_reason:
-                result = StepResult(self.test_name, step.name, step.expected, skip_reason)
+            if self.skip_reason:
+                result = StepResult(self.test_name, step.name, step.expected, self.skip_reason)
             else:
                 self.on_step(number, len(self.steps), step.name)
                 result = self._run_step(number, step)
                 if result.status == FAIL and self.stop_on_fail:
-                    skip_reason = f"앞 단계 실패로 미실행 ({step.name})"
+                    self.skip_reason = f"앞 단계 실패로 미실행 ({step.name})"
                 elif self.missing:
-                    skip_reason = f"이 환경에 기능이 보이지 않아 미실행 ({step.name})"
+                    self.skip_reason = f"이 환경에 기능이 보이지 않아 미실행 ({step.name})"
             self.results.append(result)
             cause = f"[{result.cause}] " if result.cause else ""
             self.log(f"{result.status:<10} {step.name} - {cause}{result.actual}")
@@ -190,7 +224,7 @@ class TestRun:
             result.status, result.actual, *cause = step.action()
             result.cause = cause[0] if cause else ""
         except StopRequested:
-            result.actual = "사용자가 중단함"  # 판정은 기본값인 NOT_TESTED로 남는다.
+            result.actual = STOPPED  # 판정은 기본값인 NOT_TESTED로 남는다.
         except StepFailed as error:
             result.status, result.cause, result.actual = FAIL, error.cause, str(error)
         except FeatureMissing as error:
@@ -239,6 +273,12 @@ def summarize(results: list[StepResult]) -> dict:
     return {"total": total, **counts,
             "success_rate": round(counts[PASS] / total * 100, 1) if total else 0.0,
             "seconds": round(sum(r.seconds for r in results), 2)}
+
+
+def overall(results: list[StepResult]) -> str:
+    """테스트 하나의 판정. 단계 중 가장 나쁜 판정을 따른다."""
+    statuses = {r.status for r in results}
+    return next((s for s in (FAIL, WARNING, NOT_TESTED) if s in statuses), PASS if statuses else NOT_TESTED)
 
 
 def summary_text(results: list[StepResult]) -> str:
