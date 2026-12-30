@@ -12,7 +12,7 @@ import config
 from automation import capture_tools, drives, edge, pdf_page, test_data
 from automation.screenshot import is_blank
 from tests.base import FAIL, PASS, WARNING, Step, StepFailed, require_box
-from tests.watermark_test import PRINTER
+from tests.excel_print import PRINTER
 
 TEST_NAME = "환경 점검"
 
@@ -64,7 +64,7 @@ def has_ocr() -> bool:
 
 # (이름, 있는지 확인하는 함수, 없으면 할 수 없거나 직접 확인해야 하는 테스트)
 PROGRAMS = [
-    ("Excel", lambda: has_office("Excel"), "버전관리, 현재 버전 저장, 문서보안등급, 프린트 워터마크"),
+    ("Excel", lambda: has_office("Excel"), "버전관리, 현재 버전 저장, 문서보안등급, 프린트 워터마크, 인쇄 제어"),
     ("Word", lambda: has_office("Word"), "화면캡처 금지, 문서보안등급, 보안 정책 테스트"),
     ("PowerPoint", lambda: has_office("PowerPoint"), "문서보안등급"),
     ("Edge", has_edge, "문서링크, 대외용 웹링크, 프린트 워터마크, 클립보드 복사 제어"),

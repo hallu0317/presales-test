@@ -18,7 +18,7 @@ from automation import clipboard, drives, settings_file, ui_inspect
 from automation.recorder import SHOT_FOLDER, duration_text
 from automation.report_window import ReportWindow
 from automation.screenshot import safe_name
-from tests import (batch, capture_block_test, environment_check, export_test, grade_test, link_test, policy_test, report,
+from tests import (batch, capture_block_test, environment_check, export_test, grade_test, link_test, policy_test, print_block_test, report,
                    screen_watermark_test, share_test, version_test, watermark_test, web_link_test)
 from tests.base import FAIL, NOT_TESTED, PASS, WARNING, StepFailed, TestRun, check_result_folder, detail_text, result_root, summary_text
 
@@ -33,7 +33,7 @@ CATEGORIES = [
                   ("개인정보보호", None)]),
     ("DiskLock", [("문서반출", "start_export"), ("웹반출 예외정책", None), ("파일수집", None)]),
     ("DiskLock Plus", [("화면캡처 금지", "start_capture_block"), ("클립보드 복사 제어", "policy:클립보드"),
-                       ("프린트 워터마크", "start_watermark"), ("인쇄 제어", "policy:인쇄제어"),
+                       ("프린트 워터마크", "start_watermark"), ("인쇄 제어", "start_print_block"),
                        ("인쇄 로그", None), ("스크린 워터마크", "start_screen_watermark")]),
     ("PC로그", [("PC로그", None)]),
     ("문서보안등급", [("문서보안등급", "start_grade")]),
@@ -114,6 +114,7 @@ def batch_item(name, action):
         "start_export": lambda: (module_item(name, export_test), "실제 반출 신청 등록"),
         "start_grade": lambda: (module_item(name, grade_test), "예시 파일에 실제 등급 지정. 열려 있는 Office 문서를 닫아야 함"),
         "start_watermark": lambda: (module_item(name, watermark_test), "테스트 파일을 PDF로 인쇄해 확인. 테스트 파일이 열려 있으면 먼저 닫아야 함"),
+        "start_print_block": lambda: (module_item(name, print_block_test), "등록하지 않은 프린터로 인쇄를 시도해 막히는지 확인. 테스트 파일이 열려 있으면 먼저 닫아야 함"),
         "start_screen_watermark": lambda: (module_item(name, screen_watermark_test, watch=""),
                                            "정책 보기에서 적용 여부를 확인하고, 적용됐으면 흰 화면을 잠깐 띄워 확인. 미적용이면 실패로 보지 않음"),
         "start_capture_block": lambda: (module_item(name, capture_block_test, watch="", stop_on_fail=False),
@@ -630,6 +631,13 @@ class MainWindow(QMainWindow):
             f"저장 위치: {drives.show(watermark_test.PDF_FILE)}",
             "이전에 저장한 같은 이름의 PDF는 새 파일로 바뀝니다. 테스트 파일이 열려 있으면 닫아 주세요.",
             f"파일: {drives.show(config.WATERMARK_SOURCE_FILE)}")
+
+    def start_print_block(self):
+        self.confirm_and_start(
+            print_block_test, f"테스트 파일을 Excel에서 {print_block_test.PRINTER}로 인쇄해, 인쇄가 막히고 안내 팝업이 뜨는지 확인합니다.",
+            f"{print_block_test.PRINTER}가 ClouDoc 웹페이지에 등록되어 있지 않아야 합니다.",
+            "인쇄가 막히지 않으면 저장하지 않고 취소합니다. 테스트 파일이 열려 있으면 닫아 주세요.",
+            f"파일: {drives.show(config.PRINT_BLOCK_FILE)}")
 
     def start_screen_watermark(self):
         """서버와 파일을 바꾸지 않고 몇 초면 끝나므로, 확인 창 없이 바로 시작한다."""

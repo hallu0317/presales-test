@@ -70,6 +70,9 @@ VERSION_FILE = r"{TEST_FOLDER}\버전관리\버전관리_테스트파일.xlsx"  
 WATERMARK_SOURCE_FILE = r"{TEST_FILE}"              # 인쇄할 xlsx 파일
 WATERMARK_FILE = r"{TEST_FOLDER}\프린트워터마크\워터마크테스트문서.pdf"      # 인쇄한 결과를 저장할 PDF
 
+# 인쇄 제어
+PRINT_BLOCK_FILE = r"{TEST_FILE}"                   # 인쇄를 시도할 xlsx 파일
+
 # 화면캡처 금지. 폴더와 문서는 없으면 자동으로 만들어집니다.
 CAPTURE_BLOCK_FOLDER = r"{TEST_FOLDER}\화면캡처금지"      # 캡처를 시도할 문서를 둘 폴더
 CAPTURE_BLOCK_FILES = ["캡처테스트문서.docx"]      # xlsx, pptx, docx, txt만 가능
