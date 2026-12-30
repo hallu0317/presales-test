@@ -107,6 +107,17 @@ class Recorder:
                 self.shot_error = error
             self.record("캡처", caption, "", ERROR if error else INFO, error, name)
 
+    def drop_shot(self, reason: str) -> None:
+        """현재 단계에서 방금 찍은 캡처를 뺀다. 다음 캡처가 같은 번호를 쓴다."""
+        with self.lock:
+            event = next((v for v in reversed(self.events) if v.screenshot and v.screenshot == self.step_shot), None)
+            if event is None:
+                return
+            (self.folder / event.screenshot).unlink(missing_ok=True)
+            event.screenshot, self.step_shot = "", ""
+            self.shots -= 1
+            self.record("캡처 제외", event.action, reason)
+
     def failure(self) -> None:
         """실패한 순간의 전체 화면. 원인을 찾는 자료이므로 매뉴얼용 캡처와 따로 둔다."""
         try:

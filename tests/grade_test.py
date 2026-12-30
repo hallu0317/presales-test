@@ -84,6 +84,7 @@ class GradeTest(FileMenuTest):
         if grade_windows() or warning_windows() or opened:
             raise StepFailed("창 중복", f"'{WINDOW_TITLE}' 창, 보안 문서 알림 또는 테스트 문서({', '.join(opened) or '없음'})가 "
                              "이미 열려 있음. 닫고 다시 실행하세요")
+        self.get_run().cleanup = self.close_if_stopped
         created = []
         try:
             self.folder.mkdir(parents=True, exist_ok=True)
@@ -176,6 +177,12 @@ class GradeTest(FileMenuTest):
             raise StepFailed("보안등급 적용 실패", "적용 후 창이 표시됨: "
                              + " / ".join(f"[{w['title']}] {window_texts(w['handle'])}" for w in others))
 
+    def close_if_stopped(self) -> None:
+        """중단하면 열어 둔 설정 창을 닫아, 이어서 진행할 때 처음부터 다시 할 수 있게 한다."""
+        cancel = uia.by_id(self.window, "CancelBtn") if self.stop_event.is_set() and self.window and is_open(self.window) else None
+        if cancel:
+            uia.press(cancel)
+
     # --- 등급 지정 ---
     def read_icon(self):
         guide_shot.bring_to_front(self.explorer_window)
@@ -183,30 +190,30 @@ class GradeTest(FileMenuTest):
         return guide_shot.row_icon(self.explorer_window, self.file)
 
     def open_menu(self, name: str):
+        """설정 창을 열어 둔 채로 끝낸다. 등급이 없는 파일이면 그 창에서 바로 등급을 지정한다."""
         self.file = self.folder / name
         self.select_item()
-        self.open_menu_item(MENU_ITEM, MENU_PARENT, shoot=False)
+        self.old_icon = self.read_icon()
+        result = self.open_menu_item(MENU_ITEM, MENU_PARENT)
         self.open_window()
-        current, note = self.grades()[0], ""
-        if current != NO_GRADE:     # 다시 실행한 경우: 등급을 없앤 뒤 처음부터 지정해야 결과를 확인할 수 있다.
-            self.choose(NO_GRADE)
-            self.apply()
-            note = f" (이전 실행에서 지정된 {current}을 먼저 해제함)"
-        else:
-            with self.recorder.action("창 닫기", WINDOW_TITLE):
-                uia.press(uia.by_id(self.window, "CancelBtn"))
-            if not self.wait(lambda: not is_open(self.window), 10):
-                raise StepFailed("화면 전환 실패", f"'{WINDOW_TITLE}' 창이 닫히지 않음")
+        current = self.grades()[0]
+        if current == NO_GRADE:
+            return PASS, result
+        # 다시 실행한 경우: 등급을 없앤 뒤 처음부터 지정해야 결과를 확인할 수 있다. 적용하면 창이 닫히므로 다시 연다.
+        self.recorder.drop_shot("이전 실행의 등급이 보이는 캡처라 다시 찍음")
+        self.choose(NO_GRADE)
+        self.apply()
         guide_shot.bring_to_front(self.explorer_window)
         explorer.refresh(self.explorer_window)
         time.sleep(1.5)
         self.select_item()
         self.old_icon = self.read_icon()
         result = self.open_menu_item(MENU_ITEM, MENU_PARENT)
-        return PASS, result + note
+        self.open_window()
+        return PASS, f"{result} (이전 실행에서 지정된 {current}을 먼저 해제함)"
 
     def set_grade(self, grade: str):
-        self.open_window()
+        """open_menu가 열어 둔 설정 창에서 등급을 지정한다."""
         current = self.grades()[0]
         if current != NO_GRADE:
             raise StepFailed("이미 지정된 등급", f"현재 보안등급이 '{NO_GRADE}'이 아님: {current}")
