@@ -76,6 +76,7 @@ class CaptureBlockTest:
         self.launched = False       # self.path를 이 테스트가 열었는지
         self.policy = ""
         self.opened = None          # 문서가 보일 때의 화면
+        self.text = ""              # 파일에서 읽은 문서 내용
         self.placement = None       # 크기를 바꾸기 전의 문서 창
         self.attempts: list[proof_card.Attempt] = []
         self.user_tools = []        # 시작하기 전부터 열려 있던 캡처 도구
@@ -132,6 +133,11 @@ class CaptureBlockTest:
         if not path.exists():
             test_data.create_file(path)
         self.path, self.launched, self.opened = path, False, None
+        try:
+            self.text = test_data.read_document(path)
+        except Exception as error:      # 읽지 못하면 증빙에 창 제목만 적는다.
+            self.text = ""
+            self.get_run().log(f"{name}의 내용을 읽지 못함: {error}")
         if self.windows():
             raise StepFailed("창 중복", f"{name}이(가) 이미 열려 있음. 닫고 다시 실행하세요")
         run = self.get_run()
@@ -250,8 +256,9 @@ class CaptureBlockTest:
             kind, self.path.name, method, VERDICTS[status], short, f"{started:%Y-%m-%d %H:%M:%S}", self.opened,
             screen, self.inside(guide_shot.window_rect(self.window)), self.inside(guide_shot.window_rect(alert)) if alert else None,
             hidden, win32gui.GetWindowText(self.window), "{}({})".format(*capture_tools.program_of(self.window)),
-            [(middle - TOOLBAR[0] // 2, 0, middle + TOOLBAR[0] // 2, TOOLBAR[1])] if method == SHORTCUT and tool else
-            [self.inside(guide_shot.window_rect(t)) for t in capture_tools.tool_windows() if method == TOOL], "캡처 도구 창" if method == TOOL else "")
+            extra=[(middle - TOOLBAR[0] // 2, 0, middle + TOOLBAR[0] // 2, TOOLBAR[1])] if method == SHORTCUT and tool else
+            [self.inside(guide_shot.window_rect(t)) for t in capture_tools.tool_windows() if method == TOOL],
+            extra_name="캡처 도구 창" if method == TOOL else "", text=self.text)
         self.attempts.append(attempt)
         self.recorder.prove(screen, f"{self.path.name}: {method} 캡처 시도 - {attempt.verdict}. {short}")
 
