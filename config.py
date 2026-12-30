@@ -92,7 +92,11 @@ VERSION_RESUME_MINUTES = 15     # [테스트 선택실행]에서 저장한 뒤 �
 # 프리세일즈 도구가 만든 plan.json의 위치. 서버, 신청자, 시험 폴더, 적용한 정책이 들어 있습니다.
 PLAN_FILE = BASE_DIR / "plan.json"
 
-# --- 9. 아래는 보통 바꾸지 않습니다 ---
+# --- 9. 테스트 완료 보고서 ---
+OPEN_REPORT = True                      # 테스트가 완료되면 보고서를 자동으로 열기. False면 만들기만 하고 열지 않음
+REPORT_FILE_NAME = "결과보고서.html"    # 보고서 파일 이름. 테스트의 결과 폴더(evidence\날짜\시각_테스트이름)에 저장됩니다.
+
+# --- 10. 아래는 보통 바꾸지 않습니다 ---
 EVIDENCE_DIR = BASE_DIR / "evidence"    # 캡처와 실행 로그
 CAPTURE_HIGHLIGHT = True                # 캡처에서 누를 곳을 빨간 테두리로 표시. False면 표시하지 않음
 
@@ -102,7 +106,7 @@ CAPTURE_ALL_SCREENS = False
 # ClouDoc 클라이언트의 프로세스 이름
 CLOUDOC_PROCESS = "PlusDrive.exe"
 
-# --- 10. 내 PC 설정 적용 (항상 파일 맨 끝에 두세요) ---
+# --- 11. 내 PC 설정 적용 (항상 파일 맨 끝에 두세요) ---
 _PATHS = [name for name, value in globals().items() if isinstance(value, str) and name.endswith(("_FOLDER", "_FILE", "_BOX"))]
 _DEFAULTS = {name: globals()[name] for name in _PATHS if name not in ("TEST_FOLDER", "TEST_FILE")}
 try:
@@ -115,6 +119,9 @@ if not (isinstance(TEST_FILE_NAMES, (list, tuple)) and TEST_FILE_NAMES and all(i
     raise SystemExit('설정 오류: TEST_FILE_NAMES는 ["문서1.xlsx", "문서2.docx"]처럼 적어야 합니다.')
 if not (isinstance(GRADE_FILES, dict) and GRADE_FILES and all(isinstance(n, str) for n in GRADE_FILES.values())):
     raise SystemExit('설정 오류: GRADE_FILES는 {"1등급": "파일이름.xlsx"}처럼 적어야 합니다.')
+if not (isinstance(REPORT_FILE_NAME, str) and REPORT_FILE_NAME.lower().endswith(".html") and REPORT_FILE_NAME.lower() != "timeline.html"
+        and not set(REPORT_FILE_NAME) & set('\\/:*?"<>|')):
+    raise SystemExit('설정 오류: REPORT_FILE_NAME은 "결과보고서.html"처럼 .html로 끝나는 파일 이름만 적어야 합니다. (timeline.html은 사용 중)')
 for _name in _PATHS:    # TEST_FOLDER, TEST_FILE이 위에 있어 먼저 정해진다.
     if _name in _DEFAULTS and not str(globals()[_name]).strip():      # 비워 두면 기본값을 쓴다.
         globals()[_name] = _DEFAULTS[_name]

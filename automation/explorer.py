@@ -17,7 +17,9 @@ SHARED_ICON = "{154ED1EF-0063-46C3-91EE-5C722F084030}"
 
 # 이 프로그램이 연 탐색기 창: 창 번호 → (프로세스 번호, 연 폴더). 사용자가 직접 연 창은 여기에 넣지 않는다.
 opened: dict[int, tuple[int, Path]] = {}
-last_window = 0         # 마지막으로 파일을 보여 준 창
+# 열었지만 아직 화면에서 찾지 못한 창: (열기 전에 있던 창 번호들, 폴더). 창이 늦게 뜨거나 그 사이에 중단해도 나중에 찾아 닫는다.
+pending: tuple[set, Path] | None = None
+CLOSE_WAIT = 3          # 테스트가 끝났을 때 늦게 뜨는 창과 닫히는 중인 대화상자를 기다리는 최대 시간(초)
 
 
 def same_path(a, b) -> bool:
@@ -30,27 +32,31 @@ def select_file(path: Path, timeout: float, stop_event, window_handle: int | Non
     window_handle: 이미 그 폴더를 열어 둔 탐색기 창. 있으면 새 창을 열지 않고 그 창에서 선택한다.
     정하지 않아도 이 프로그램이 그 폴더를 열어 둔 창이 있으면 다시 쓴다.
     """
-    global last_window
+    global pending
 
     def folder_windows() -> dict:
         return {handle: window for handle, folder, window in shell_windows() if folder and same_path(folder, path.parent)}
 
-    before = {handle for handle, _, _ in shell_windows()}
+    windows = shell_windows()
+    adopt_pending(windows)
+    before = {handle for handle, _, _ in windows}
     already_open = set(folder_windows())
     started = time.monotonic()
     if window_handle not in already_open:
         window_handle = next((h for h in already_open if h in opened and not has_dialog(opened[h][0])), None)
     new_window = refreshed = False
     if not window_handle:
+        pending = before, path.parent
         subprocess.Popen(f'explorer.exe "{path.parent}"')
 
     def selected_window():
+        global pending
         nonlocal new_window, refreshed
         windows = folder_windows()
         if not window_handle and not new_window:    # 방금 연 창을 기억해 두었다가 테스트가 끝나면 닫는다.
             for handle in windows.keys() - before:
                 opened[handle] = process_of(handle), path.parent
-                new_window = True
+                new_window, pending = True, None
                 break
         if window_handle in windows and not refreshed and time.monotonic() - started > 5:
             refreshed = True        # 다시 쓰는 창의 목록에 새 파일이 아직 없으면 한 번 새로 고친다.
@@ -70,9 +76,7 @@ def select_file(path: Path, timeout: float, stop_event, window_handle: int | Non
                 continue
         return None
 
-    found = wait_until(selected_window, timeout, stop_event)
-    last_window = found or last_window
-    return found
+    return wait_until(selected_window, timeout, stop_event)
 
 
 def shell_windows() -> list[tuple]:
@@ -102,6 +106,19 @@ def has_dialog(process: int) -> bool:
     return any(w["pid"] == process and w["class"] == DIALOG_CLASS for w in visible_windows())
 
 
+def adopt_pending(windows: list[tuple]) -> None:
+    """늦게 뜬 창을 이 프로그램이 연 창으로 기억한다. 후보가 둘 이상이면 사용자가 연 창일 수 있어 기억하지 않는다."""
+    global pending
+    if pending is None:
+        return
+    before, folder = pending
+    late = {handle for handle, path, _ in windows if handle not in before and handle not in opened and path and same_path(path, folder)}
+    if len(late) == 1:
+        opened.update({handle: (process_of(handle), folder) for handle in late})
+    if late:
+        pending = None
+
+
 def close_opened(keep=()) -> int:
     """이 프로그램이 연 탐색기 창을 닫고, 닫은 개수를 돌려준다. keep: 남겨 둘 창 번호.
 
@@ -111,7 +128,8 @@ def close_opened(keep=()) -> int:
     import win32con
     import win32gui
     closed = 0
-    windows = shell_windows() if set(opened) - set(keep) else []
+    windows = shell_windows() if pending or set(opened) - set(keep) else []
+    adopt_pending(windows)
     for handle, (process, folder) in list(opened.items()):
         if handle in keep:
             continue
@@ -123,6 +141,18 @@ def close_opened(keep=()) -> int:
             del opened[handle]
             closed += 1
     return closed
+
+
+def close_all(timeout: float = CLOSE_WAIT) -> tuple[int, int]:
+    """이 프로그램이 연 탐색기 창을 모두 닫고 (닫은 개수, 대화상자가 열려 있어 닫지 못한 개수)를 돌려준다."""
+    global pending
+    deadline = time.monotonic() + timeout
+    closed = close_opened()
+    while (opened or pending) and time.monotonic() < deadline:
+        time.sleep(0.3)
+        closed += close_opened()
+    pending = None
+    return closed, len(opened)
 
 
 def bring_to_front(window_handle: int) -> None:

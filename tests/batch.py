@@ -16,7 +16,7 @@ from pathlib import Path
 import config
 from automation.recorder import STYLE, duration_text
 from automation.screenshot import safe_name
-from tests.base import NOT_TESTED, TestRun, overall, summary_text
+from tests.base import NOT_TESTED, TestRun, note_of, overall, summary_text
 
 BATCH_NAME = "테스트 선택실행"
 REFRESH_SECONDS = 5     # 실행 중에 열어 둔 결과 모음을 브라우저가 새로 읽는 간격(초)
@@ -177,7 +177,8 @@ class BatchRun:
                 target = Path(os.path.relpath(entry.run.folder / "timeline.html", self.folder)).as_posix()
                 link = f'<a href="{e(target)}">타임라인 열기</a>'
             if shown and entry.run.results:
-                detail = detail or summary_text(entry.run.results, seconds=False)
+                note = note_of(entry.run.results)
+                detail = detail or (f"[{note}] " if note else "") + summary_text(entry.run.results, seconds=False)
                 seconds = duration_text(sum(r.seconds for r in entry.run.results), 1)
             rows.append(f"<tr><td>{number}<td>{e(entry.item.name)}<td class={color}>{e(state)}"
                         f"<td>{e(detail)}<td class=n>{seconds}<td>{link}</tr>")

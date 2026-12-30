@@ -153,8 +153,7 @@ class TestRun:
             if self.watcher:
                 self.watcher.stop()
             if self.watch != "tree":
-                # 이어서 할 때는 창을 새로 열므로, 멈출 때는 다른 테스트에 방해되지 않게 모두 닫는다.
-                self.close_explorers("테스트가 연", keep_last=not self.paused_until)
+                self.close_explorers("테스트가 연")
             summary = summary_text(self.results)
             path = self.recorder.write_timeline(self.results, summary)
             state = f"{self.paused_until:%H:%M:%S}까지 멈춤" if self.paused_until else "종료"
@@ -178,16 +177,23 @@ class TestRun:
         self.paused_until = self.steps[waiting].ready_at()
         return True
 
-    def close_explorers(self, which: str, keep_last: bool = False) -> None:
-        """테스트가 연 탐색기 창을 닫는다. keep_last: 결과를 볼 수 있게 마지막에 보여 준 창은 남긴다."""
+    @property
+    def completed(self) -> bool:
+        """모든 단계의 판정이 나왔는지. 사용자가 중단했거나 멈춰 둔 실행은 완료가 아니다."""
+        return bool(self.steps) and len(self.results) == len(self.steps) and not self.interrupted
+
+    def close_explorers(self, which: str) -> None:
+        """테스트가 연 탐색기 창을 모두 닫는다. 사용자가 직접 연 창은 닫지 않는다."""
         from automation import explorer
         try:
-            count = explorer.close_opened(keep=(explorer.last_window,) if keep_last else ())
+            count, left = explorer.close_all()
         except Exception:  # 창을 닫지 못해도 테스트와 보고서에는 영향을 주지 않는다.
             self.log(traceback.format_exc())
             return
         if count:
-            self.log(f"{which} 탐색기 창 {count}개를 닫음" + (" (마지막 창은 남김)" if keep_last else ""))
+            self.log(f"{which} 탐색기 창 {count}개를 닫음")
+        if left:
+            self.log(f"{which} 탐색기 창 {left}개는 대화상자가 열려 있어 닫지 않음")
 
     def _run_steps(self, pausable: bool) -> None:
         done = len(self.results)        # 멈췄다가 이어서 하면 이미 끝난 단계는 건너뛴다.
@@ -279,6 +285,11 @@ def overall(results: list[StepResult]) -> str:
     """테스트 하나의 판정. 단계 중 가장 나쁜 판정을 따른다."""
     statuses = {r.status for r in results}
     return next((s for s in (FAIL, WARNING, NOT_TESTED) if s in statuses), PASS if statuses else NOT_TESTED)
+
+
+def note_of(results: list[StepResult]) -> str:
+    """실패는 아니지만 나머지 단계를 하지 않은 이유. 예: '정책 미적용'. 확인한 단계가 PASS와 함께 원인을 남긴 경우다."""
+    return next((r.cause for r in results if r.status == PASS and r.cause), "")
 
 
 def summary_text(results: list[StepResult], seconds: bool = True) -> str:
