@@ -13,10 +13,9 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-import config
 from automation.recorder import STYLE, duration_text
 from automation.screenshot import safe_name
-from tests.base import NOT_TESTED, TestRun, note_of, overall, summary_text
+from tests.base import NOT_TESTED, TestRun, note_of, overall, result_root, summary_text
 
 BATCH_NAME = "테스트 선택실행"
 REFRESH_SECONDS = 5     # 실행 중에 열어 둔 결과 모음을 브라우저가 새로 읽는 간격(초)
@@ -70,8 +69,9 @@ class BatchRun:
         self.callbacks = {"on_log": on_log, "on_step": on_step, "on_result": on_result, "on_notice": on_notice}
         self.current: TestRun | None = None
         now = datetime.now()
-        self.folder: Path = config.EVIDENCE_DIR / now.strftime("%Y-%m-%d") / f"{now:%H%M%S}_{safe_name(BATCH_NAME)}"
+        self.folder: Path = result_root() / now.strftime("%Y-%m-%d") / f"{now:%H%M%S}_{safe_name(BATCH_NAME)}"
         self.report = self.folder / "timeline.html"
+        self.save_errors: dict[str, str] = {}   # 저장하지 못한 결과 모음 → 이유
         self.active: Entry | None = None        # 지금 실행 중인 항목
         self.running = False
         self.began, self.elapsed = 0.0, 0.0     # 이번에 시작한 시각, 그 전까지 실행한 시간(초). 중단해 둔 시간은 세지 않는다.
@@ -163,7 +163,9 @@ class BatchRun:
         """결과 모음을 쓰지 못해도 (디스크 부족, 파일 잠김 등) 테스트는 계속한다."""
         try:
             self.write_report()
+            self.save_errors.clear()
         except OSError as error:
+            self.save_errors[self.report.name] = str(error)
             self.log(f"결과 모음을 저장하지 못함: {error}")
 
     def write_report(self) -> None:

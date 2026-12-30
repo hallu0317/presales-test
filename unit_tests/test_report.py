@@ -19,7 +19,7 @@ class ReportTest(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
-        for patch in (mock.patch.object(config, "EVIDENCE_DIR", Path(folder.name)),
+        for patch in (mock.patch.object(config, "RESULT_FOLDER", folder.name),
                       mock.patch.object(config, "CUSTOMER_NAME", "<고객>"),
                       mock.patch.object(batch, "close_left_menu"),
                       mock.patch.object(TestRun, "close_explorers"),
@@ -62,7 +62,7 @@ class ReportTest(unittest.TestCase):
             raise ValueError("설정 오류")
         lines = main.report_lines(self.batch(batch.Item("문서링크", "문서링크", broken)), "")
         self.assertEqual(lines[0].status, FAIL)
-        self.assertIn("설정 오류", report.report_html("t", lines, [], 1, config.EVIDENCE_DIR))
+        self.assertIn("설정 오류", report.report_html("t", lines, [], 1, Path(config.RESULT_FOLDER)))
 
     def test_stopped_batch_is_not_complete(self):
         run = self.batch(self.item("문서링크"), self.item("폴더 공유", stop=True), self.item("문서반출"))

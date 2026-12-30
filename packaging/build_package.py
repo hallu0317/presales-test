@@ -29,6 +29,7 @@ HERE = ROOT / "packaging"
 DIST = ROOT / "dist"
 NAME = "ClouDoc_AutoTest"
 PYTHON = Path(sys.base_prefix)
+PROGRAM = "ClouDocAutoTest.exe"      # run.bat으로 실행할 때와 같은 이름. 보안 정책에 이 이름을 등록한다.
 
 APP_FOLDERS = ("automation", "tests", "policy_engine")
 APP_FILES = ("main.py", "config.py", "config_local.example.py")
@@ -80,7 +81,8 @@ def compile_to(source: Path, target: Path, shown: str, optimize: int, checked: b
 def copy_runtime(target: Path) -> None:
     """서명된 원본 파이썬을 그대로 복사한다. ._pth가 있으면 PC의 파이썬, 환경 변수, 레지스트리를 보지 않는다."""
     target.mkdir(parents=True)
-    for name in ("python.exe", "pythonw.exe", "python3.dll", "python312.dll", "vcruntime140.dll", "vcruntime140_1.dll", "LICENSE.txt"):
+    shutil.copy2(PYTHON / "python.exe", target / PROGRAM)        # 이름만 바꾼다. 서명은 그대로 남는다. (automation/program_exe.py)
+    for name in ("pythonw.exe", "python3.dll", "python312.dll", "vcruntime140.dll", "vcruntime140_1.dll", "LICENSE.txt"):
         shutil.copy2(PYTHON / name, target / name)
     shutil.copytree(PYTHON / "Lib", target / "Lib", ignore=lambda folder, names: SKIP_LIB & set(names) if Path(folder) == PYTHON / "Lib"
                     else {"__pycache__"} & set(names))
@@ -99,7 +101,7 @@ def copy_runtime(target: Path) -> None:
         else:
             packages.mkdir(exist_ok=True)
             shutil.copy2(item, packages / item.name)
-    for file in (packages / "pywin32_system32").glob("*.dll"):              # site가 없으면 이 폴더를 찾지 못하므로 python.exe 옆에 둔다.
+    for file in (packages / "pywin32_system32").glob("*.dll"):              # site가 없으면 이 폴더를 찾지 못하므로 실행 파일 옆에 둔다.
         shutil.copy2(file, target / file.name)
     shutil.rmtree(packages / "comtypes" / "gen", ignore_errors=True)        # 이 PC의 Windows에 맞춰 만들어진 파일. 실행할 때 새로 만든다.
     (packages / "win32com" / "gen_py").mkdir(exist_ok=True)                 # 없으면 사용자의 %TEMP%\gen_py를 다른 파이썬과 함께 쓴다.
@@ -238,7 +240,7 @@ for name in names + extra:
     importlib.import_module(name)
 print(len(names + extra))
 """
-    done = subprocess.run([str(folder / "runtime" / "python.exe"), "-W", "ignore", "-c", code], capture_output=True, text=True, encoding="utf-8", errors="replace",
+    done = subprocess.run([str(folder / "runtime" / PROGRAM), "-W", "ignore", "-c", code], capture_output=True, text=True, encoding="utf-8", errors="replace",
                           creationflags=subprocess.CREATE_NO_WINDOW)
     if done.returncode:
         raise SystemExit("패키지의 파이썬으로 불러오지 못한 모듈이 있어 멈춤:\n" + done.stderr[-1500:])

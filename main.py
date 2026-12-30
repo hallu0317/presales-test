@@ -16,10 +16,11 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QDialog, QGridLayout, QG
 import config
 from automation import clipboard, drives, settings_file, ui_inspect
 from automation.recorder import SHOT_FOLDER, duration_text
+from automation.report_window import ReportWindow
 from automation.screenshot import safe_name
-from tests import (batch, capture_block_test, environment_check, export_test, grade_test, link_test, policy_test, report,
+from tests import (batch, capture_block_test, environment_check, export_test, grade_test, link_test, policy_test, print_block_test, report,
                    screen_watermark_test, share_test, version_test, watermark_test, web_link_test)
-from tests.base import FAIL, NOT_TESTED, PASS, WARNING, StepFailed, TestRun, detail_text, summary_text
+from tests.base import FAIL, NOT_TESTED, PASS, WARNING, StepFailed, TestRun, check_result_folder, detail_text, result_root, summary_text
 
 STATUS_COLORS = {PASS: "#1b7f3b", FAIL: "#c62828", WARNING: "#b26a00", NOT_TESTED: "#6b7280"}
 
@@ -32,7 +33,7 @@ CATEGORIES = [
                   ("개인정보보호", None)]),
     ("DiskLock", [("문서반출", "start_export"), ("웹반출 예외정책", None), ("파일수집", None)]),
     ("DiskLock Plus", [("화면캡처 금지", "start_capture_block"), ("클립보드 복사 제어", "policy:클립보드"),
-                       ("프린트 워터마크", "start_watermark"), ("인쇄 제어", "policy:인쇄제어"),
+                       ("프린트 워터마크", "start_watermark"), ("인쇄 제어", "start_print_block"),
                        ("인쇄 로그", None), ("스크린 워터마크", "start_screen_watermark")]),
     ("PC로그", [("PC로그", None)]),
     ("문서보안등급", [("문서보안등급", "start_grade")]),
@@ -81,6 +82,13 @@ def report_lines(job, button) -> list | None:
     return [report.line_of(CATEGORY_OF.get(button, ""), button or job.test_name, job)]
 
 
+def save_problems(job) -> list[str]:
+    """저장하지 못한 결과 파일과 이유. 화면에는 판정이 보여도 파일이 없을 수 있어 따로 알린다."""
+    runs = [entry.run for entry in job.entries if entry.run] if isinstance(job, batch.BatchRun) else [job]
+    return [f"{getattr(owner, 'test_name', batch.BATCH_NAME)} - {name}: {reason}"
+            for owner in dict.fromkeys([*runs, job]) for name, reason in owner.save_errors.items()]
+
+
 def module_item(name, module, **options):
     return batch.Item(name, module.TEST_NAME, module.build_steps, **options)
 
@@ -106,6 +114,7 @@ def batch_item(name, action):
         "start_export": lambda: (module_item(name, export_test), "실제 반출 신청 등록"),
         "start_grade": lambda: (module_item(name, grade_test), "예시 파일에 실제 등급 지정. 열려 있는 Office 문서를 닫아야 함"),
         "start_watermark": lambda: (module_item(name, watermark_test), "테스트 파일을 PDF로 인쇄해 확인. 테스트 파일이 열려 있으면 먼저 닫아야 함"),
+        "start_print_block": lambda: (module_item(name, print_block_test), "등록하지 않은 프린터로 인쇄를 시도해 막히는지 확인. 테스트 파일이 열려 있으면 먼저 닫아야 함"),
         "start_screen_watermark": lambda: (module_item(name, screen_watermark_test, watch=""),
                                            "정책 보기에서 적용 여부를 확인하고, 적용됐으면 흰 화면을 잠깐 띄워 확인. 미적용이면 실패로 보지 않음"),
         "start_capture_block": lambda: (module_item(name, capture_block_test, watch="", stop_on_fail=False),
@@ -399,6 +408,7 @@ class MainWindow(QMainWindow):
         self.titles = {}            # 선택실행: 테스트 → 이름을 적은 마지막 줄
         self.chosen = set()         # 선택실행에서 지난번에 고른 테스트
         self.detail = DetailWindow(self)
+        self.viewer = ReportWindow(self)    # 보고서와 타임라인을 보여 주는 창
 
         # --- 왼쪽: 카테고리별 실행 버튼 ---
         self.notice_box = None      # 기다리는 동안 띄우는 안내 팝업
@@ -548,7 +558,19 @@ class MainWindow(QMainWindow):
         self.start_test(environment_check.TEST_NAME, environment_check.build_steps(),
                         stop_on_fail=False)
 
+    def results_ready(self) -> bool:
+        """결과를 저장할 수 없으면 이유를 알리고 테스트를 시작하지 않는다."""
+        try:
+            check_result_folder()
+        except StepFailed as error:
+            self.log_view.appendPlainText(f"[{error.cause}] {error}")
+            QMessageBox.warning(self, "결과를 저장할 수 없음", f"테스트를 시작하지 않았습니다.\n\n{error}")
+            return False
+        return True
+
     def start_inspect(self):
+        if not self.results_ready():
+            return
         answer = QMessageBox.information(
             self, ui_inspect.TEST_NAME,
             "[확인]을 누르면 화면 기록을 시작합니다.\n"
@@ -556,7 +578,7 @@ class MainWindow(QMainWindow):
             "캡처와 UI 구조가 저장됩니다.\n\n"
             f"끝나면 [기록 종료]를 누르세요. {ui_inspect.IDLE_SECONDS}초 동안 변화가 없으면 자동으로 끝납니다.\n\n"
             "이 도구는 읽기만 하며 아무것도 클릭하지 않습니다.\n\n"
-            f"저장 경로: {config.EVIDENCE_DIR}\\날짜\\시각_{safe_name(ui_inspect.TEST_NAME)}",
+            f"저장 경로: {drives.show(config.RESULT_FOLDER)}\\날짜\\시각_{safe_name(ui_inspect.TEST_NAME)}",
             QMessageBox.StandardButton.Ok | QMessageBox.StandardButton.Cancel)
         if answer == QMessageBox.StandardButton.Ok:
             finish_event = threading.Event()
@@ -609,6 +631,13 @@ class MainWindow(QMainWindow):
             f"저장 위치: {drives.show(watermark_test.PDF_FILE)}",
             "이전에 저장한 같은 이름의 PDF는 새 파일로 바뀝니다. 테스트 파일이 열려 있으면 닫아 주세요.",
             f"파일: {drives.show(config.WATERMARK_SOURCE_FILE)}")
+
+    def start_print_block(self):
+        self.confirm_and_start(
+            print_block_test, f"테스트 파일을 Excel에서 {print_block_test.PRINTER}로 인쇄해, 인쇄가 막히고 안내 팝업이 뜨는지 확인합니다.",
+            f"{print_block_test.PRINTER}가 ClouDoc 웹페이지에 등록되어 있지 않아야 합니다.",
+            "인쇄가 막히지 않으면 저장하지 않고 취소합니다. 테스트 파일이 열려 있으면 닫아 주세요.",
+            f"파일: {drives.show(config.PRINT_BLOCK_FILE)}")
 
     def start_screen_watermark(self):
         """서버와 파일을 바꾸지 않고 몇 초면 끝나므로, 확인 창 없이 바로 시작한다."""
@@ -693,7 +722,7 @@ class MainWindow(QMainWindow):
     def continue_batch(self):
         """중단된 선택실행에서 끝나지 않은 테스트만 이어서 한다."""
         worker = self.stopped_batch
-        if self.worker is not None or worker is None:
+        if self.worker is not None or worker is None or not self.results_ready():
             return
         if self.shown_worker is not worker:     # 그 사이에 다른 테스트를 했으면 표를 비우고 시작한다.
             self.clear_results(worker)
@@ -716,7 +745,7 @@ class MainWindow(QMainWindow):
         self.shown_worker = worker
 
     def start_worker(self, name, count, stop_event, make_job):
-        if self.worker is not None:
+        if self.worker is not None or not self.results_ready():
             return
         worker = Worker(stop_event, make_job)
         self.clear_results(worker)
@@ -733,6 +762,7 @@ class MainWindow(QMainWindow):
         self.launch(worker, f"{name} - 시작")
 
     def launch(self, worker, status):
+        self.viewer.close()     # 테스트하는 화면을 가리거나 캡처에 찍히지 않게 한다.
         self.summary_label.setText("실행 중...")
         self.status_label.setText(status)
         for button in self.start_buttons:
@@ -870,12 +900,17 @@ class MainWindow(QMainWindow):
             self.timeline = job.report
         else:
             self.timeline = job.folder / "timeline.html"
-            if job.test_name == environment_check.TEST_NAME:
+            if job.test_name == environment_check.TEST_NAME and job.results:
                 self.save_table(job)
         self.timeline_button.setEnabled(self.timeline.is_file())
         if name == ui_inspect.TEST_NAME:
             self.show_saved_folder(job.folder)
         self.show_report(job, name)
+        problems = save_problems(job)
+        if problems:
+            self.log_view.appendPlainText("저장하지 못한 결과:\n" + "\n".join(problems))
+            QMessageBox.warning(self, "결과를 저장하지 못함", f"일부 결과 파일을 저장하지 못했습니다. 화면의 판정은 그대로 볼 수 있습니다.\n"
+                                f"저장 폴더: {job.folder}\n\n" + "\n".join(problems[:10]))
 
     def show_report(self, job, name):
         """테스트가 완료되면 총 소요 시간과 카테고리별 결과를 적은 보고서를 만들어 연다."""
@@ -886,7 +921,7 @@ class MainWindow(QMainWindow):
         try:
             self.report = report.save(job.folder, name, lines, [title for title, _ in CATEGORIES], seconds)
         except OSError as error:
-            self.log_view.appendPlainText(f"결과 보고서를 저장하지 못함: {error}")
+            job.save_errors[config.REPORT_FILE_NAME] = str(error)      # test_finished가 창으로 알린다.
             return
         self.report_button.setEnabled(True)
         self.log_view.appendPlainText(f"결과 보고서: {self.report}")
@@ -896,11 +931,17 @@ class MainWindow(QMainWindow):
     def save_table(self, run):
         """환경 점검처럼 다른 창을 쓰지 않는 테스트는 이 프로그램의 결과 표를 캡처로 남긴다."""
         folder = run.folder / SHOT_FOLDER
-        folder.mkdir(exist_ok=True)
+        name = f"01_{run.test_name.replace(' ', '')}.png"
+        try:
+            folder.mkdir(exist_ok=True)
+        except OSError as error:
+            run.save_errors[name] = str(error)
+            return
         panel, table = self.table.parentWidget(), self.table    # 제목부터 표의 마지막 줄까지만 담는다.
         rows = table.horizontalHeader().height() + sum(table.rowHeight(r) for r in range(table.rowCount()))
         area = QRect(0, 0, panel.width(), table.y() + min(rows + 4, table.height()) + 10)
-        panel.grab(area).save(str(folder / f"01_{run.test_name.replace(' ', '')}.png"))
+        if not panel.grab(area).save(str(folder / name)):
+            run.save_errors[name] = "캡처를 저장하지 못함"
 
     def show_saved_folder(self, folder):
         """기능 모니터링이 끝나면 캡처와 UI 구조가 저장된 위치를 알려 준다."""
@@ -938,18 +979,18 @@ class MainWindow(QMainWindow):
             Qt.TransformationMode.SmoothTransformation))
 
     def open_report(self):
-        try:
-            os.startfile(self.report)
-        except OSError as error:        # 파일을 지웠거나 html을 여는 프로그램이 없는 경우
-            self.log_view.appendPlainText(f"결과 보고서를 열지 못함: {error}")
-            self.summary_label.setText(f"{self.summary_label.text()}\n결과 보고서를 열지 못했습니다: {self.report}")
+        self.viewer.open(self.report)
 
     def open_timeline(self):
-        os.startfile(self.timeline)
+        self.viewer.open(self.timeline)
 
     def open_evidence(self):
-        config.EVIDENCE_DIR.mkdir(parents=True, exist_ok=True)
-        os.startfile(config.EVIDENCE_DIR)
+        try:
+            folder = result_root()
+            folder.mkdir(parents=True, exist_ok=True)
+            os.startfile(folder)
+        except (StepFailed, OSError) as error:
+            QMessageBox.warning(self, "증빙자료 폴더 열기", f"결과 폴더를 열지 못했습니다.\n{error}")
 
     def closeEvent(self, event):
         # 실행 중에 창을 닫으면 먼저 중단을 요청하고, 끝난 뒤 다시 닫게 한다.

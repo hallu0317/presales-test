@@ -1,6 +1,6 @@
 """고객사용 패키지의 시작 파일. 개발할 때 쓰는 run.bat은 이 파일을 쓰지 않는다.
 
-설정, plan.json, 결과는 프로그램(app)과 나누어 패키지의 맨 위 폴더에 둔다. 콘솔이 없으므로 오류를 창으로 알린다.
+설정, plan.json, 시작 기록(program.log)은 프로그램(app)과 나누어 패키지의 맨 위 폴더에 둔다. 콘솔이 없으므로 오류를 창으로 알린다.
 """
 import ctypes
 import os
@@ -61,8 +61,8 @@ def clean() -> None:
 
 def main() -> int:
     if Path(sys.executable).name.lower() == "pythonw.exe":
-        # DiskLock의 프로그램 허용은 python.exe 기준이므로 python.exe로 실행하고, 콘솔 창만 띄우지 않는다.
-        subprocess.Popen([str(Path(sys.executable).with_name("python.exe")), __file__], creationflags=subprocess.CREATE_NO_WINDOW)
+        # 작업 관리자와 보안 정책에 보이는 이름(ClouDocAutoTest.exe)으로 실행하고, 콘솔 창만 띄우지 않는다.
+        subprocess.Popen([str(Path(sys.executable).with_name("ClouDocAutoTest.exe")), __file__], creationflags=subprocess.CREATE_NO_WINDOW)
         return 0
     os.environ["CLOUDOC_AUTOTEST_DATA"] = str(ROOT)
     sys.dont_write_bytecode = True

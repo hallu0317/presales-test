@@ -64,7 +64,7 @@ class PolicyTest(unittest.TestCase):
         def check(_, name, method):
             self.tried.append((name, method))
             return (FAIL, "보임") if len(self.tried) == 1 else (PASS, "막힘")
-        for patch in (mock.patch.object(config, "EVIDENCE_DIR", Path(folder.name)),
+        for patch in (mock.patch.object(config, "RESULT_FOLDER", folder.name),
                       mock.patch.object(batch, "close_left_menu"),
                       mock.patch("tests.base.TestRun.close_explorers"),
                       mock.patch("tests.base.wait_settled"),

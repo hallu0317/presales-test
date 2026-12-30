@@ -8,7 +8,7 @@ import os
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent
-# 설정, plan.json, 결과를 두는 폴더. 고객사용 패키지는 프로그램과 나누어 두려고 packaging/start.py가 알려 준다.
+# 설정, plan.json을 두는 폴더. 고객사용 패키지는 프로그램과 나누어 두려고 packaging/start.py가 알려 준다.
 DATA_DIR = Path(os.environ.get("CLOUDOC_AUTOTEST_DATA") or BASE_DIR)
 
 # --- 1. 테스트 환경 정보 (config_local.py에 입력) ---
@@ -36,6 +36,10 @@ APPROVER_ID = ""      # 승인권자 테스트 계정 ID
 TEST_FOLDER = r"부서문서함\자동화도구테스트"
 TEST_FILE_NAMES = ["테스트문서1.xlsx", "테스트문서2.pptx", "테스트문서3.docx", "테스트문서4.txt"]     # TEST_FOLDER에 만들 문서
 TEST_FILE = r"{TEST_FOLDER}\테스트문서1.xlsx"      # 기본 테스트 파일. TEST_FILE_NAMES 중 하나
+
+# 테스트 결과(보고서, 타임라인, 캡처, 로그, 기능 모니터링 기록)를 저장할 폴더. 이 안에 날짜\시각_테스트이름 폴더가 생깁니다.
+# 로컬저장금지를 쓰면 문서함에 저장할 수 있도록 ClouDocAutoTest.exe를 정책에 허용해야 합니다. (README의 '로컬저장금지를 적용하고 테스트할 때')
+RESULT_FOLDER = r"{TEST_FOLDER}\테스트결과"
 
 # 문서반출
 EXPORT_FILE = r"{TEST_FILE}"                        # 반출을 신청할 파일
@@ -65,6 +69,9 @@ VERSION_FILE = r"{TEST_FOLDER}\버전관리\버전관리_테스트파일.xlsx"  
 # 프린트 워터마크
 WATERMARK_SOURCE_FILE = r"{TEST_FILE}"              # 인쇄할 xlsx 파일
 WATERMARK_FILE = r"{TEST_FOLDER}\프린트워터마크\워터마크테스트문서.pdf"      # 인쇄한 결과를 저장할 PDF
+
+# 인쇄 제어
+PRINT_BLOCK_FILE = r"{TEST_FILE}"                   # 인쇄를 시도할 xlsx 파일
 
 # 화면캡처 금지. 폴더와 문서는 없으면 자동으로 만들어집니다.
 CAPTURE_BLOCK_FOLDER = r"{TEST_FOLDER}\화면캡처금지"      # 캡처를 시도할 문서를 둘 폴더
@@ -101,10 +108,9 @@ PLAN_FILE = DATA_DIR / "plan.json"
 
 # --- 9. 테스트 완료 보고서 ---
 OPEN_REPORT = True                      # 테스트가 완료되면 보고서를 자동으로 열기. False면 만들기만 하고 열지 않음
-REPORT_FILE_NAME = "결과보고서.html"    # 보고서 파일 이름. 테스트의 결과 폴더(evidence\날짜\시각_테스트이름)에 저장됩니다.
+REPORT_FILE_NAME = "결과보고서.html"    # 보고서 파일 이름. 테스트의 결과 폴더(RESULT_FOLDER\날짜\시각_테스트이름)에 저장됩니다.
 
 # --- 10. 아래는 보통 바꾸지 않습니다 ---
-EVIDENCE_DIR = DATA_DIR / "evidence"    # 캡처와 실행 로그
 CAPTURE_HIGHLIGHT = True                # 캡처에서 누를 곳을 빨간 테두리로 표시. False면 표시하지 않음
 
 # False: 주 모니터만 캡처. True: 모든 모니터 캡처 (메신저 등 개인 화면 노출 주의)
@@ -132,6 +138,8 @@ if not (isinstance(CAPTURE_BLOCK_FILES, (list, tuple)) and CAPTURE_BLOCK_FILES
 if not (isinstance(REPORT_FILE_NAME, str) and REPORT_FILE_NAME.lower().endswith(".html") and REPORT_FILE_NAME.lower() != "timeline.html"
         and not set(REPORT_FILE_NAME) & set('\\/:*?"<>|')):
     raise SystemExit('설정 오류: REPORT_FILE_NAME은 "결과보고서.html"처럼 .html로 끝나는 파일 이름만 적어야 합니다. (timeline.html은 사용 중)')
+if "EVIDENCE_DIR" in globals():        # 이전 config_local.py에서 결과 폴더를 직접 정한 경우
+    RESULT_FOLDER = str(globals()["EVIDENCE_DIR"])
 for _name in _PATHS:    # TEST_FOLDER, TEST_FILE이 위에 있어 먼저 정해진다.
     if _name in _DEFAULTS and not str(globals()[_name]).strip():      # 비워 두면 기본값을 쓴다.
         globals()[_name] = _DEFAULTS[_name]

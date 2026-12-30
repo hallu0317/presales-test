@@ -71,7 +71,7 @@ class PolicyTest(unittest.TestCase):
         def watermark(_):
             self.shown += 1
             return PASS, "보임"
-        for patch in (mock.patch.object(config, "EVIDENCE_DIR", Path(folder.name)),
+        for patch in (mock.patch.object(config, "RESULT_FOLDER", folder.name),
                       mock.patch.object(batch, "close_left_menu"),
                       mock.patch("tests.base.TestRun.close_explorers"),
                       mock.patch("tests.base.wait_settled"),

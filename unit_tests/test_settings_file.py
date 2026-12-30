@@ -75,13 +75,13 @@ class ProgramCheckTest(unittest.TestCase):
 
 
 class DataFolderTest(unittest.TestCase):
-    def test_package_keeps_results_outside_the_program(self):
+    def test_package_keeps_settings_outside_the_program(self):
         import os
         import runpy
         for value, expected in (("C:\\패키지", Path("C:\\패키지")), ("", ROOT)):
             with mock.patch.dict(os.environ, CLOUDOC_AUTOTEST_DATA=value):
                 config = runpy.run_path(str(ROOT / "config.py"))
-            self.assertEqual((config["EVIDENCE_DIR"], config["PLAN_FILE"]), (expected / "evidence", expected / "plan.json"))
+            self.assertEqual(config["PLAN_FILE"], expected / "plan.json")
 
 
 if __name__ == "__main__":

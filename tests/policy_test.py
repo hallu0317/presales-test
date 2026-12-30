@@ -112,6 +112,7 @@ class PolicyTest:
 
     def read_output(self) -> None:
         for line in self.process.stdout:
+            line = line.replace("python.exe", Path(sys.executable).name)      # 엔진의 안내를 정책에 등록할 실제 이름으로 바꾼다.
             if line.strip():
                 self.lines.append(line.strip())
                 self.heard = time.monotonic()

@@ -17,16 +17,14 @@ WORDS = {PASS: "성공", FAIL: "실패", WARNING: "경고", NOT_TESTED: "미실�
 STYLE = """
 body{font-family:'맑은 고딕',sans-serif;margin:32px auto;max-width:960px;padding:0 20px;color:#1f2933}
 h1{font-size:24px;margin:0 0 4px} h2{font-size:17px;margin:32px 0 8px} p{margin:4px 0;color:#52606d;font-size:13px}
-.tiles{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}
-.tile{flex:1 1 90px;border:1px solid #d5dae0;border-radius:6px;padding:12px 16px}
-.tile.time{flex:3 1 240px;background:#f3f5f7}
-.tile span{display:block;font-size:13px;color:#52606d} .tile b{font-size:24px}
 table{border-collapse:collapse;width:100%;font-size:14px}
 th,td{border-bottom:1px solid #d5dae0;padding:9px 10px;text-align:left;vertical-align:top;overflow-wrap:anywhere}
 th{background:#f3f5f7;white-space:nowrap} .n{text-align:right;white-space:nowrap} .w{white-space:nowrap}
 .PASS{color:#1b7f3b;font-weight:700} .FAIL{color:#c62828;font-weight:700}
 .WARNING{color:#b26a00;font-weight:700} .NOT_TESTED{color:#52606d;font-weight:700} .zero{color:#9aa5b1}
 h3{font-size:14px;margin:12px 0 6px} img{max-width:100%}
+.tiles{margin-top:20px} .tile{border:1px solid #d5dae0;padding:12px 16px} .time{background:#f3f5f7}
+.tile span{font-size:13px;color:#52606d} .tile b{font-size:24px}
 @media print{body{margin:0} a{color:inherit}}
 """
 
@@ -71,8 +69,8 @@ def report_html(title: str, lines: list[Line], order: list[str], total_seconds: 
     def number(status, count):
         return f'<td class="n {status if count else "zero"}">{count}</td>'
 
-    tiles = f'<div class="tile time"><span>총 소요 시간</span><b>{duration_text(total_seconds, 0)}</b></div>' + "".join(
-        f'<div class=tile><span>{word}</span><b class={status if total[status] else "zero"}>{total[status]}</b></div>'
+    tiles = f'<td class="tile time"><span>총 소요 시간</span><br><b>{duration_text(total_seconds, 0)}</b></td>' + "".join(
+        f'<td class=tile><span>{word}</span><br><b class={status if total[status] else "zero"}>{total[status]}</b></td>'
         for status, word in WORDS.items())
     category_rows = "".join(
         f"<tr><td>{e(name)}</td>{''.join(number(s, n) for s, n in counts(group).items())}"
@@ -106,7 +104,7 @@ def report_html(title: str, lines: list[Line], order: list[str], total_seconds: 
             if len(lines) > 1 else "")
     return (f"<!DOCTYPE html><html lang=ko><meta charset=utf-8><title>테스트 완료 보고서 - {e(title)}</title><style>{STYLE}</style>"
             f"<h1>테스트 완료 보고서</h1><p>{customer}{e(title)} · {datetime.now():%Y-%m-%d %H:%M} 완료 · 테스트 {len(lines)}개</p>"
-            f"<div class=tiles>{tiles}</div>"
+            f"<table class=tiles><tr>{tiles}</tr></table>"
             f"<h2>카테고리별 결과</h2><table><tr><th>카테고리{''.join(f'<th class=n>{word}' for word in WORDS.values())}<th class=n>소요 시간</tr>"
             f"{category_rows}</table>{note}"
             f"<h2>테스트별 결과</h2><table><tr><th>카테고리<th>테스트<th>결과<th>단계<th class=n>소요 시간<th>자세히</tr>{''.join(test_rows)}</table>"
