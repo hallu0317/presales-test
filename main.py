@@ -9,12 +9,12 @@ import warnings
 from PySide6.QtCore import QRect, Qt, QThread, Signal
 from PySide6.QtGui import QColor, QPixmap
 from PySide6.QtWidgets import (QApplication, QCheckBox, QDialog, QGridLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel,
-                               QMainWindow, QMessageBox, QPlainTextEdit, QProgressBar,
+                               QComboBox, QFormLayout, QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit, QProgressBar,
                                QPushButton, QScrollArea, QSplitter, QTableWidget, QTableWidgetItem,
                                QVBoxLayout, QWidget)
 
 import config
-from automation import clipboard, drives, ui_inspect
+from automation import clipboard, drives, settings_file, ui_inspect
 from automation.recorder import SHOT_FOLDER, duration_text
 from automation.screenshot import safe_name
 from tests import (batch, capture_block_test, environment_check, export_test, grade_test, link_test, policy_test, report,
@@ -26,7 +26,7 @@ STATUS_COLORS = {PASS: "#1b7f3b", FAIL: "#c62828", WARNING: "#b26a00", NOT_TESTE
 # 왼쪽 버튼의 카테고리. (버튼 이름, 실행할 함수 이름). 함수 이름이 없으면 아직 만들지 않은 기능이다.
 # 기능을 만들면 None을 함수 이름으로 바꾼다. "policy:"는 보안 정책 테스트에서 그 항목만 실행한다.
 CATEGORIES = [
-    ("준비", [("환경 점검", "start_environment_check"), ("기능 모니터링", "start_inspect")]),
+    ("준비", [("설정", "open_settings"), ("환경 점검", "start_environment_check"), ("기능 모니터링", "start_inspect")]),
     ("일반 모듈 관리", [("문서링크", "start_link"), ("폴더 공유", "start_share"),
                   ("버전관리 (자동)", "start_version_auto"), ("현재 버전 저장", "start_version_manual"),
                   ("개인정보보호", None)]),
@@ -43,10 +43,27 @@ CATEGORIES = [
 ]
 HALF_WIDTH = [("PC로그", "문서보안등급"), ("대외용 웹링크", "외부DRM")]      # 한 줄에 나란히 놓는 카테고리
 PLANNED_REPORTS = ["Excel 보고서 생성", "PDF 보고서 생성"]
+SETTINGS_FILE = config.DATA_DIR / "config_local.py"
+# [설정] 창에서 바꾸는 값. (config.py의 이름, 화면에 보일 이름, 도움말). 여기 없는 값은 [고급 설정]의 메모장에서 바꾼다.
+SETTINGS = [
+    ("CUSTOMER_NAME", "고객사 이름", "보고서와 기록에 적힙니다."),
+    ("SERVER_URL", "서버 주소", "기록용입니다. 실제 접속 서버는 ClouDoc 클라이언트에서 바꾸세요."),
+    ("REQUESTER_ID", "신청자 계정 ID", "이 PC의 ClouDoc에 로그인한 계정"),
+    ("APPROVER_ID", "승인권자 계정 ID", ""),
+    ("SHARE_SEARCH_NAMES", "신청자, 승인권자 이름", "폴더 공유에서 검색할 이름. ClouDoc에 등록된 이름을 쉼표로 나누어 적습니다."),
+    ("TEST_FOLDER", "테스트 폴더", r"탐색기에 보이는 문서함 이름으로 적습니다. 예: 부서문서함\자동화도구테스트"),
+    ("SHARE_NAME", "공유 이름", "폴더 공유에서 만들 공유의 이름"),
+    ("APPROVAL_METHOD", "결재방법", "문서반출과 대외용 웹링크"),
+    ("LINK_RECIPIENT", "문서링크 받는 사람", "문서링크 창에 표시된 이름"),
+    ("LINK_PASSWORD", "문서링크 암호", "테스트 링크에만 쓰는 암호. 실제 비밀번호를 적지 마세요."),
+    ("WEBLINK_RECIPIENT", "웹링크 받는 사람", "대외용 웹링크 창에 표시된 이름"),
+    ("WEBLINK_PASSWORD", "웹링크 암호", "테스트 링크에만 쓰는 암호. 실제 비밀번호를 적지 마세요."),
+]
+SETTING_CHOICES = {"APPROVAL_METHOD": ["후결재", "선결재"]}
 ACTUAL_COLUMN = 3       # 결과 표에서 누르면 전체 내용이 열리는 칸
 
 # 테스트 선택실행의 목록에 넣지 않는 버튼. 기능 모니터링은 사람이 직접 화면을 넘겨야 한다.
-NOT_IN_BATCH = ("start_inspect", "start_batch")
+NOT_IN_BATCH = ("open_settings", "start_inspect", "start_batch")
 POLICY_ALL = "보안 정책 전체 (9개)"
 CATEGORY_OF = {name: title for title, buttons in CATEGORIES for name, _ in buttons}      # 버튼 이름 → 카테고리
 
@@ -184,6 +201,91 @@ class DetailWindow(QDialog):
             subprocess.Popen(["notepad.exe", str(self.file)])
         except OSError as error:
             QMessageBox.warning(self, "메모장으로 열기", f"파일을 저장하거나 열지 못했습니다.\n{error}")
+
+
+class SettingsWindow(QDialog):
+    """설정: 자주 바꾸는 값을 코드나 파일을 열지 않고 바꾼다. 값은 config_local.py에 저장된다."""
+
+    def __init__(self, parent):
+        super().__init__(parent)
+        self.setWindowTitle("설정")
+        self.resize(680, 0)
+        self.inputs = {}
+        form = QFormLayout()
+        for name, label, note in SETTINGS:
+            if name in SETTING_CHOICES:
+                box = QComboBox()
+                box.addItems(SETTING_CHOICES[name])
+                box.setCurrentText(self.shown(name))
+            else:
+                box = QLineEdit(self.shown(name))
+                box.setPlaceholderText(note)
+            box.setToolTip(note)
+            self.inputs[name] = box
+            form.addRow(label, box)
+        note = QLabel("ClouDoc 로그인 비밀번호는 적지 마세요. 칸에 마우스를 올리면 설명이 보입니다.\n"
+                      f"저장 위치: {SETTINGS_FILE}")
+        note.setWordWrap(True)
+        note.setStyleSheet("color: #6b7280;")
+        advanced, save, cancel = QPushButton("고급 설정 (메모장)"), QPushButton("저장하고 다시 시작"), QPushButton("취소")
+        advanced.clicked.connect(self.open_notepad)
+        save.clicked.connect(self.save)
+        cancel.clicked.connect(self.reject)
+        buttons = QHBoxLayout()
+        for button in (advanced, None, save, cancel):
+            if button is None:
+                buttons.addStretch()
+                continue
+            button.setMinimumHeight(32)
+            button.setAutoDefault(False)
+            buttons.addWidget(button)
+        layout = QVBoxLayout(self)
+        layout.addLayout(form)
+        layout.addWidget(note)
+        layout.addLayout(buttons)
+
+    @staticmethod
+    def shown(name) -> str:
+        value = getattr(config, name)
+        return ", ".join(value) if isinstance(value, (list, tuple)) else str(value)
+
+    def changed(self) -> dict:
+        """바꾼 값만."""
+        values = {}
+        for name, box in self.inputs.items():
+            text = (box.currentText() if isinstance(box, QComboBox) else box.text()).strip()
+            if name == "TEST_FOLDER":
+                text = text.rstrip("\\")
+            if text != self.shown(name):
+                values[name] = [part.strip() for part in text.split(",")] if name == "SHARE_SEARCH_NAMES" else text
+        return values
+
+    def save(self):
+        values = self.changed()
+        if not values.get("TEST_FOLDER", config.TEST_FOLDER) or not all(values.get("SHARE_SEARCH_NAMES", ["이름"])):
+            QMessageBox.warning(self, "설정", "테스트 폴더와 이름은 비워 둘 수 없습니다.")
+            return
+        if len(values.get("SHARE_SEARCH_NAMES", config.SHARE_SEARCH_NAMES)) != 2:
+            QMessageBox.warning(self, "설정", "이름은 신청자, 승인권자 순서로 두 개를 적어 주세요.")
+            return
+        if values:
+            try:
+                settings_file.save(SETTINGS_FILE, values)
+            except (OSError, ValueError, SyntaxError, NameError) as error:
+                QMessageBox.warning(self, "설정", f"저장하지 못했습니다. [고급 설정]에서 파일을 확인하세요.\n{error}")
+                return
+        self.accept()
+
+    def open_notepad(self):
+        try:
+            if not SETTINGS_FILE.exists():
+                SETTINGS_FILE.write_bytes((config.BASE_DIR / "config_local.example.py").read_bytes())
+            subprocess.Popen(["notepad.exe", str(SETTINGS_FILE)])
+        except OSError as error:
+            QMessageBox.warning(self, "설정", f"설정 파일을 열지 못했습니다.\n{error}")
+            return
+        self.reject()
+        QMessageBox.information(self.parent(), "설정", "메모장에서 저장한 뒤 프로그램을 다시 시작하면 반영됩니다.")
 
 
 class SelectWindow(QDialog):
@@ -434,6 +536,13 @@ class MainWindow(QMainWindow):
         return box
 
     # --- 테스트 실행 ---
+    def open_settings(self):
+        if SettingsWindow(self).exec() != QDialog.DialogCode.Accepted:
+            return
+        # 설정은 시작할 때 한 번 읽으므로 같은 방법으로 다시 띄운다.
+        subprocess.Popen([sys.executable, *sys.orig_argv[1:]])
+        self.close()
+
     def start_environment_check(self):
         # 점검 항목은 서로 독립적이므로 하나가 실패해도 나머지를 계속 확인한다.
         self.start_test(environment_check.TEST_NAME, environment_check.build_steps(),
