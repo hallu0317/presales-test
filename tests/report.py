@@ -26,6 +26,7 @@ th,td{border-bottom:1px solid #d5dae0;padding:9px 10px;text-align:left;vertical-
 th{background:#f3f5f7;white-space:nowrap} .n{text-align:right;white-space:nowrap} .w{white-space:nowrap}
 .PASS{color:#1b7f3b;font-weight:700} .FAIL{color:#c62828;font-weight:700}
 .WARNING{color:#b26a00;font-weight:700} .NOT_TESTED{color:#52606d;font-weight:700} .zero{color:#9aa5b1}
+h3{font-size:14px;margin:12px 0 6px} img{max-width:100%}
 @media print{body{margin:0} a{color:inherit}}
 """
 
@@ -38,6 +39,7 @@ class Line:
     status: str
     results: list = field(default_factory=list)
     folder: Path | None = None      # timeline.html이 있는 결과 폴더
+    proofs: list = field(default_factory=list)      # 보고서에 바로 보여 줄 증빙 그림
     error: str = ""                 # 테스트를 실행하지 못한 이유
 
     @property
@@ -48,7 +50,7 @@ class Line:
 def line_of(category: str, name: str, run: TestRun | None, status: str = "", error: str = "") -> Line:
     if run is None:
         return Line(category, name, status or NOT_TESTED, error=error)
-    return Line(category, name, status or overall(run.results), run.results, run.folder, error)
+    return Line(category, name, status or overall(run.results), run.results, run.folder, list(run.recorder.proofs), error)
 
 
 def counts(lines: list[Line]) -> dict:
@@ -96,6 +98,9 @@ def report_html(title: str, lines: list[Line], order: list[str], total_seconds: 
                            for test, step, status, reason in problems)
     problem_table = (f"<h2>확인이 필요한 단계</h2><table><tr><th>테스트<th>단계<th>결과<th>내용</tr>{problem_rows}</table>"
                      if problems else "")
+    proofs = "".join(f'<h3>{e(line.name)}</h3><img alt="{e(line.name)} 증빙" src="{e(Path(os.path.relpath(p, base)).as_posix())}">'
+                     for line in lines for p in line.proofs)
+    proof_part = f"<h2>증빙 자료</h2>{proofs}" if proofs else ""
     customer = f"{e(config.CUSTOMER_NAME)} · " if config.CUSTOMER_NAME.strip() else ""
     note = ("<p>총 소요 시간에는 테스트 사이의 준비 시간과 기다린 시간이 들어 있어 카테고리별 시간의 합과 다를 수 있습니다.</p>"
             if len(lines) > 1 else "")
@@ -105,7 +110,7 @@ def report_html(title: str, lines: list[Line], order: list[str], total_seconds: 
             f"<h2>카테고리별 결과</h2><table><tr><th>카테고리{''.join(f'<th class=n>{word}' for word in WORDS.values())}<th class=n>소요 시간</tr>"
             f"{category_rows}</table>{note}"
             f"<h2>테스트별 결과</h2><table><tr><th>카테고리<th>테스트<th>결과<th>단계<th class=n>소요 시간<th>자세히</tr>{''.join(test_rows)}</table>"
-            f"{problem_table}</html>")
+            f"{proof_part}{problem_table}</html>")
 
 
 def save(folder: Path, title: str, lines: list[Line], order: list[str], total_seconds: float) -> Path:

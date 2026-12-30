@@ -27,6 +27,12 @@ class WhiteScreen:
         win32gui.PostMessage(self.handle, win32con.WM_CLOSE, 0, 0)
         self.thread.join(5)
 
+    def put_behind(self, window: int) -> None:
+        """window 바로 뒤로 옮긴다. 그 사이에 있던 다른 창은 모두 가려진다."""
+        import win32con
+        import win32gui
+        win32gui.SetWindowPos(self.handle, window, 0, 0, 0, 0, win32con.SWP_NOMOVE | win32con.SWP_NOSIZE | win32con.SWP_NOACTIVATE)
+
     def _run(self):
         import win32api
         import win32con
