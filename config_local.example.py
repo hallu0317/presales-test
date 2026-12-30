@@ -49,6 +49,7 @@ SHARE_SEARCH_NAMES = ["신청자", "승인권자"]
 # --- 6. 기능별 테스트 경로와 파일 이름 (바꿀 때만) ---
 # 바꾸려면 줄 맨 앞의 '# '를 지우고 값을 고치세요. {TEST_FOLDER}, {TEST_FILE}은 위에 적은 값으로 바뀝니다.
 # TEST_FILE_NAMES = ["테스트문서1.xlsx", "테스트문서2.pptx", "테스트문서3.docx", "테스트문서4.txt"]   # TEST_FOLDER에 만들 문서
+# RESULT_FOLDER = r"{TEST_FOLDER}\테스트결과"       # 보고서, 캡처, 로그를 저장할 폴더
 # EXPORT_FILE = r"{TEST_FILE}"                      # 문서반출: 신청할 파일
 # EXPORT_BOX = r"부서문서함\DOC_EXPORT"             # 문서반출: 반출함
 # LINK_FILE = r"{TEST_FILE}"                        # 문서링크: 링크를 만들 파일

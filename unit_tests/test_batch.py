@@ -20,7 +20,7 @@ class BatchTest(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
-        for patch in (mock.patch.object(config, "EVIDENCE_DIR", Path(folder.name)),
+        for patch in (mock.patch.object(config, "RESULT_FOLDER", folder.name),
                       mock.patch.object(batch, "close_left_menu"),
                       mock.patch.object(TestRun, "close_explorers"),
                       mock.patch("tests.base.wait_settled"),
@@ -38,7 +38,7 @@ class BatchTest(unittest.TestCase):
             return PASS, "ok"
         return batch.Item(name, name, lambda stop, run: [Step(name, "", act)], watch="", **options)
 
-    def waiting(self, wait=0.4, first=None):
+    def waiting(self, wait=1.5, first=None):
         """버전관리 (자동)처럼 저장 → 기다림 → 확인으로 된 테스트."""
         def build(stop, get_run):
             saved = []
@@ -79,11 +79,11 @@ class BatchTest(unittest.TestCase):
         self.assertIn("타임라인 열기", run.report.read_text(encoding="utf-8"))
 
     def test_resumes_after_running_test_before_next(self):
-        self.run_batch(self.waiting(0.2), self.item("A", seconds=0.4), self.item("B"))
+        self.run_batch(self.waiting(1.0), self.item("A", seconds=1.5), self.item("B"))
         self.assertEqual(self.events, ["저장", "A", "확인", "B"])
 
     def test_same_file_test_waits(self):
-        self.run_batch(self.item("수동", hold=True), self.waiting(0.2), self.item("A"))
+        self.run_batch(self.item("수동", hold=True), self.waiting(1.0), self.item("A"))
         self.assertEqual(self.events, ["저장", "A", "확인", "수동"])
 
     def test_failure_does_not_stop_others(self):

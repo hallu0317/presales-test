@@ -3,6 +3,7 @@
 각 단계 함수는 (판정, 실제 결과)를 돌려준다.
 실행기가 시간 측정, 화면 캡처, 로그 기록, 오류 처리를 맡는다.
 """
+import sys
 import threading
 import time
 import traceback
@@ -13,7 +14,7 @@ from pathlib import Path
 
 import config
 from automation import drives
-from automation.recorder import Recorder, duration_text
+from automation.recorder import Recorder, append_lines, duration_text
 from automation.screenshot import safe_name, wait_settled
 
 PASS = "PASS"
@@ -48,6 +49,30 @@ def require_box(spec, setting: str, boxes=drives.WORK) -> Path:
     if not any(drives.same_name(box, name) for name in boxes):
         raise StepFailed("테스트 경로 오류", f"{setting}은(는) {names}의 경로여야 함: {spec} (지금은 {box or '이름 없는 드라이브'})")
     return path
+
+
+def result_root() -> Path:
+    """결과를 저장할 폴더(config.py의 RESULT_FOLDER)의 실제 경로. 드라이브가 없으면 엉뚱한 곳에 만들지 않게 멈춘다."""
+    path = drives.resolve(config.RESULT_FOLDER)
+    if not path.drive or not Path(path.anchor).exists():
+        raise StepFailed("드라이브 없음", f"결과를 저장할 문서함을 찾지 못함: {config.RESULT_FOLDER}. 연결된 드라이브: {drives.describe()}. "
+                         "ClouDoc에 로그인했는지 확인하세요")
+    return path
+
+
+def check_result_folder() -> Path:
+    """테스트를 시작하기 전에 결과를 정말 저장할 수 있는지 확인한다. 폴더는 만들어져도 파일은 막힐 수 있어 파일까지 써 본다."""
+    root = result_root()
+    probe = root / f"저장확인_{datetime.now():%H%M%S%f}.txt"
+    try:
+        root.mkdir(parents=True, exist_ok=True)
+        probe.write_text("ok", encoding="utf-8")
+        probe.unlink()
+    except OSError as error:
+        raise StepFailed("결과 저장 불가", f"결과를 저장할 수 없음: {root} ({error.strerror or error}).\n\n"
+                         f"로컬저장금지를 적용했다면 관리자가 이 프로그램({Path(sys.executable).name})을 정책에 허용해야 합니다. "
+                         "허용한 뒤 ClouDoc에서 정책을 새로고침하세요. 허용되어 있다면 폴더의 쓰기 권한을 확인하세요") from error
+    return root
 
 
 class FeatureMissing(Exception):
@@ -87,7 +112,7 @@ class StepResult:
 
 
 class TestRun:
-    """테스트 한 번의 실행. 결과는 evidence/날짜/시각_테스트명/ 에 저장된다."""
+    """테스트 한 번의 실행. 결과는 RESULT_FOLDER/날짜/시각_테스트명/ 에 저장된다."""
 
     def __init__(self, test_name: str, steps: list[Step], *, stop_on_fail: bool = True,
                  stop_event: threading.Event | None = None,
@@ -107,9 +132,10 @@ class TestRun:
         now = datetime.now()
         # 밀리초까지 넣어 연속 실행해도 폴더가 겹치지 않게 한다.
         stamp = now.strftime("%H%M%S_%f")[:-3]
-        self.folder: Path = (config.EVIDENCE_DIR / now.strftime("%Y-%m-%d")
+        self.folder: Path = (result_root() / now.strftime("%Y-%m-%d")
                              / f"{stamp}_{safe_name(test_name)}")
-        self.recorder = Recorder(self.folder, test_name, self.log)
+        self.save_errors: dict[str, str] = {}   # 저장하지 못한 파일 → 이유. 나중에 저장되면 지운다.
+        self.recorder = Recorder(self.folder, test_name, self.log, self.save_errors)
         self.watch = watch
         self.watcher = None
         self.missing = False    # 이 환경에 없는 기능이라 나머지 단계를 실행하지 않음
@@ -117,14 +143,16 @@ class TestRun:
         self.paused_until: datetime | None = None       # 기다리는 단계 앞에서 멈췄으면 이어서 할 시각
         self.cleanup = None     # 중단하거나 끝났을 때 한 번 부르는 함수 (따로 실행한 프로그램 정리)
         self.lines: list[str] = []      # 지금까지의 실행 로그
+        self.unsaved: list[str] = []    # 아직 run.log에 쓰지 못한 줄
         self.log_lock = threading.Lock()  # 화면 감시 스레드도 같은 로그에 쓴다.
 
     def log(self, message: str) -> None:
         """화면과 run.log 파일에 함께 기록한다. 비밀번호를 넘기지 말 것."""
         line = f"{datetime.now():%H:%M:%S} {message}"
-        with self.log_lock, open(self.folder / "run.log", "a", encoding="utf-8") as file:
-            file.write(line + "\n")
+        with self.log_lock:
             self.lines.append(line)
+            self.unsaved.append(line)
+            append_lines(self.folder / "run.log", self.unsaved, self.save_errors)
         self.on_log(line)
 
     def execute(self, pausable: bool = False) -> list[StepResult]:
@@ -155,10 +183,15 @@ class TestRun:
             if self.watch != "tree":
                 self.close_explorers("테스트가 연")
             summary = summary_text(self.results)
-            path = self.recorder.write_timeline(self.results, summary)
+            path = self.folder / "timeline.html"
+            try:
+                self.recorder.write_timeline(self.results, summary)
+                self.save_errors.pop(path.name, None)
+            except OSError as error:    # 결과를 저장하지 못해도 화면의 판정은 남기고, 끝난 뒤 알린다.
+                self.save_errors[path.name] = str(error)
             state = f"{self.paused_until:%H:%M:%S}까지 멈춤" if self.paused_until else "종료"
             self.log(f"[{self.test_name}] {state}: {summary}")
-            self.log(f"타임라인: {path}")
+            self.log(f"타임라인: {self.save_errors.get(path.name) or path}")
         return self.results
 
     @property

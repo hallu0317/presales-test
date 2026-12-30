@@ -19,7 +19,7 @@ from automation.recorder import SHOT_FOLDER, duration_text
 from automation.screenshot import safe_name
 from tests import (batch, capture_block_test, environment_check, export_test, grade_test, link_test, policy_test, report,
                    screen_watermark_test, share_test, version_test, watermark_test, web_link_test)
-from tests.base import FAIL, NOT_TESTED, PASS, WARNING, StepFailed, TestRun, detail_text, summary_text
+from tests.base import FAIL, NOT_TESTED, PASS, WARNING, StepFailed, TestRun, check_result_folder, detail_text, result_root, summary_text
 
 STATUS_COLORS = {PASS: "#1b7f3b", FAIL: "#c62828", WARNING: "#b26a00", NOT_TESTED: "#6b7280"}
 
@@ -79,6 +79,13 @@ def report_lines(job, button) -> list | None:
     if job.test_name == ui_inspect.TEST_NAME or not job.completed:      # 기능 모니터링은 성공과 실패를 가리는 테스트가 아니다.
         return None
     return [report.line_of(CATEGORY_OF.get(button, ""), button or job.test_name, job)]
+
+
+def save_problems(job) -> list[str]:
+    """저장하지 못한 결과 파일과 이유. 화면에는 판정이 보여도 파일이 없을 수 있어 따로 알린다."""
+    runs = [entry.run for entry in job.entries if entry.run] if isinstance(job, batch.BatchRun) else [job]
+    return [f"{getattr(owner, 'test_name', batch.BATCH_NAME)} - {name}: {reason}"
+            for owner in dict.fromkeys([*runs, job]) for name, reason in owner.save_errors.items()]
 
 
 def module_item(name, module, **options):
@@ -548,7 +555,19 @@ class MainWindow(QMainWindow):
         self.start_test(environment_check.TEST_NAME, environment_check.build_steps(),
                         stop_on_fail=False)
 
+    def results_ready(self) -> bool:
+        """결과를 저장할 수 없으면 이유를 알리고 테스트를 시작하지 않는다."""
+        try:
+            check_result_folder()
+        except StepFailed as error:
+            self.log_view.appendPlainText(f"[{error.cause}] {error}")
+            QMessageBox.warning(self, "결과를 저장할 수 없음", f"테스트를 시작하지 않았습니다.\n\n{error}")
+            return False
+        return True
+
     def start_inspect(self):
+        if not self.results_ready():
+            return
         answer = QMessageBox.information(
             self, ui_inspect.TEST_NAME,
             "[확인]을 누르면 화면 기록을 시작합니다.\n"
@@ -556,7 +575,7 @@ class MainWindow(QMainWindow):
             "캡처와 UI 구조가 저장됩니다.\n\n"
             f"끝나면 [기록 종료]를 누르세요. {ui_inspect.IDLE_SECONDS}초 동안 변화가 없으면 자동으로 끝납니다.\n\n"
             "이 도구는 읽기만 하며 아무것도 클릭하지 않습니다.\n\n"
-            f"저장 경로: {config.EVIDENCE_DIR}\\날짜\\시각_{safe_name(ui_inspect.TEST_NAME)}",
+            f"저장 경로: {drives.show(config.RESULT_FOLDER)}\\날짜\\시각_{safe_name(ui_inspect.TEST_NAME)}",
             QMessageBox.StandardButton.Ok | QMessageBox.StandardButton.Cancel)
         if answer == QMessageBox.StandardButton.Ok:
             finish_event = threading.Event()
@@ -693,7 +712,7 @@ class MainWindow(QMainWindow):
     def continue_batch(self):
         """중단된 선택실행에서 끝나지 않은 테스트만 이어서 한다."""
         worker = self.stopped_batch
-        if self.worker is not None or worker is None:
+        if self.worker is not None or worker is None or not self.results_ready():
             return
         if self.shown_worker is not worker:     # 그 사이에 다른 테스트를 했으면 표를 비우고 시작한다.
             self.clear_results(worker)
@@ -716,7 +735,7 @@ class MainWindow(QMainWindow):
         self.shown_worker = worker
 
     def start_worker(self, name, count, stop_event, make_job):
-        if self.worker is not None:
+        if self.worker is not None or not self.results_ready():
             return
         worker = Worker(stop_event, make_job)
         self.clear_results(worker)
@@ -870,12 +889,17 @@ class MainWindow(QMainWindow):
             self.timeline = job.report
         else:
             self.timeline = job.folder / "timeline.html"
-            if job.test_name == environment_check.TEST_NAME:
+            if job.test_name == environment_check.TEST_NAME and job.results:
                 self.save_table(job)
         self.timeline_button.setEnabled(self.timeline.is_file())
         if name == ui_inspect.TEST_NAME:
             self.show_saved_folder(job.folder)
         self.show_report(job, name)
+        problems = save_problems(job)
+        if problems:
+            self.log_view.appendPlainText("저장하지 못한 결과:\n" + "\n".join(problems))
+            QMessageBox.warning(self, "결과를 저장하지 못함", f"일부 결과 파일을 저장하지 못했습니다. 화면의 판정은 그대로 볼 수 있습니다.\n"
+                                f"저장 폴더: {job.folder}\n\n" + "\n".join(problems[:10]))
 
     def show_report(self, job, name):
         """테스트가 완료되면 총 소요 시간과 카테고리별 결과를 적은 보고서를 만들어 연다."""
@@ -886,7 +910,7 @@ class MainWindow(QMainWindow):
         try:
             self.report = report.save(job.folder, name, lines, [title for title, _ in CATEGORIES], seconds)
         except OSError as error:
-            self.log_view.appendPlainText(f"결과 보고서를 저장하지 못함: {error}")
+            job.save_errors[config.REPORT_FILE_NAME] = str(error)      # test_finished가 창으로 알린다.
             return
         self.report_button.setEnabled(True)
         self.log_view.appendPlainText(f"결과 보고서: {self.report}")
@@ -896,11 +920,17 @@ class MainWindow(QMainWindow):
     def save_table(self, run):
         """환경 점검처럼 다른 창을 쓰지 않는 테스트는 이 프로그램의 결과 표를 캡처로 남긴다."""
         folder = run.folder / SHOT_FOLDER
-        folder.mkdir(exist_ok=True)
+        name = f"01_{run.test_name.replace(' ', '')}.png"
+        try:
+            folder.mkdir(exist_ok=True)
+        except OSError as error:
+            run.save_errors[name] = str(error)
+            return
         panel, table = self.table.parentWidget(), self.table    # 제목부터 표의 마지막 줄까지만 담는다.
         rows = table.horizontalHeader().height() + sum(table.rowHeight(r) for r in range(table.rowCount()))
         area = QRect(0, 0, panel.width(), table.y() + min(rows + 4, table.height()) + 10)
-        panel.grab(area).save(str(folder / f"01_{run.test_name.replace(' ', '')}.png"))
+        if not panel.grab(area).save(str(folder / name)):
+            run.save_errors[name] = "캡처를 저장하지 못함"
 
     def show_saved_folder(self, folder):
         """기능 모니터링이 끝나면 캡처와 UI 구조가 저장된 위치를 알려 준다."""
@@ -948,8 +978,12 @@ class MainWindow(QMainWindow):
         os.startfile(self.timeline)
 
     def open_evidence(self):
-        config.EVIDENCE_DIR.mkdir(parents=True, exist_ok=True)
-        os.startfile(config.EVIDENCE_DIR)
+        try:
+            folder = result_root()
+            folder.mkdir(parents=True, exist_ok=True)
+            os.startfile(folder)
+        except (StepFailed, OSError) as error:
+            QMessageBox.warning(self, "증빙자료 폴더 열기", f"결과 폴더를 열지 못했습니다.\n{error}")
 
     def closeEvent(self, event):
         # 실행 중에 창을 닫으면 먼저 중단을 요청하고, 끝난 뒤 다시 닫게 한다.

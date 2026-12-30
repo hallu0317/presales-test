@@ -33,6 +33,18 @@ def duration_text(seconds: float, digits: int = 2) -> str:
     return f"{text} ({f'{hours}시간 ' if hours else ''}{minutes}분 {whole % 60}초)"
 
 
+def append_lines(path: Path, waiting: list[str], errors: dict[str, str]) -> None:
+    """waiting의 줄을 파일 끝에 쓰고 비운다. 문서함이 잠깐 끊겨도 테스트를 멈추지 않고, 다음에 쓸 때 밀린 줄까지 함께 쓴다."""
+    try:
+        with open(path, "a", encoding="utf-8") as file:
+            file.write("".join(line + "\n" for line in waiting))
+    except OSError as error:
+        errors[path.name] = str(error)
+        return
+    waiting.clear()
+    errors.pop(path.name, None)
+
+
 @dataclass
 class Event:
     """타임라인의 한 줄."""
@@ -50,9 +62,11 @@ class Event:
 class Recorder:
     """테스트 스레드와 화면 감시 스레드가 함께 쓰므로 잠금(lock)으로 순서를 지킨다."""
 
-    def __init__(self, folder: Path, test_name: str, log):
+    def __init__(self, folder: Path, test_name: str, log, save_errors: dict | None = None):
         self.folder, self.test_name, self.log = folder, test_name, log
         self.events: list[Event] = []
+        self.unsaved: list[str] = []    # 아직 events.jsonl에 쓰지 못한 줄
+        self.save_errors = {} if save_errors is None else save_errors
         self.step = ""
         self.lock = threading.RLock()
         self.shots = 0              # 저장한 캡처 수
@@ -73,8 +87,8 @@ class Recorder:
             now = datetime.now().strftime("%Y-%m-%d %H:%M:%S.%f")[:-3]
             event = Event(len(self.events) + 1, now, self.step, kind, action, target, status, error, shot)
             self.events.append(event)
-            with open(self.folder / "events.jsonl", "a", encoding="utf-8") as file:
-                file.write(json.dumps(asdict(event), ensure_ascii=False) + "\n")
+            self.unsaved.append(json.dumps(asdict(event), ensure_ascii=False))
+            append_lines(self.folder / "events.jsonl", self.unsaved, self.save_errors)
         self.log(f"  #{event.number:03d} [{kind}] {action}" + (f" → {target}" if target else "")
                  + (f" ({status})" if status != INFO else "") + (f" - {error}" if error else ""))
         return event
