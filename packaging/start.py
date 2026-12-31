@@ -16,10 +16,31 @@ APP = Path(__file__).resolve().parent
 ROOT = APP.parent
 SETTINGS = ROOT / "config_local.py"
 TITLE = "ClouDoc 테스트 자동화"
+MUTEX = "Local\\ClouDocAutoTest"     # 이 이름을 가진 프로그램만 실행된다. 끝나면 Windows가 놓아준다.
+RESTART_WAIT = 10       # [저장하고 다시 시작]을 눌렀을 때 이전 프로그램이 닫히기를 기다리는 최대 시간(초)
 
 
 def tell(text: str) -> None:
     ctypes.windll.user32.MessageBoxW(0, text, TITLE, 0x10010)     # 오류 표시, 맨 앞에
+
+
+def clean_environment(environ) -> None:
+    """다른 프로그램이 PC에 설정해 둔 Qt와 Python의 환경 변수를 이 프로그램에서만 뺀다. PC의 설정은 바꾸지 않는다.
+
+    예: QT_QPA_PLATFORM이 있으면 창을 띄우지 못하고 멈춘다. (2026-12-30 확인)
+    """
+    for name in list(environ):
+        if name.upper().startswith(("QT_", "QML", "PYTHON", "PYSIDE", "SHIBOKEN")) or name.upper() == "QTDIR":
+            del environ[name]
+
+
+def only_one(timeout: float) -> bool:
+    """이미 실행 중이면 False. 두 개가 함께 실행되면 마우스와 창을 서로 빼앗는다."""
+    kernel = ctypes.WinDLL("kernel32")
+    kernel.CreateMutexW.restype, kernel.CreateMutexW.argtypes = ctypes.c_void_p, (ctypes.c_void_p, ctypes.c_int, ctypes.c_wchar_p)
+    kernel.WaitForSingleObject.argtypes = ctypes.c_void_p, ctypes.c_uint32
+    handle = kernel.CreateMutexW(None, False, MUTEX)        # 닫지 않아야 실행하는 동안 유지된다.
+    return not handle or kernel.WaitForSingleObject(handle, int(timeout * 1000)) in (0, 0x80)       # 0x80: 이전 프로그램이 갑자기 꺼짐
 
 
 def prepare() -> bool:
@@ -60,6 +81,7 @@ def clean() -> None:
 
 
 def main() -> int:
+    clean_environment(os.environ)
     if Path(sys.executable).name.lower() == "pythonw.exe":
         # 작업 관리자와 보안 정책에 보이는 이름(ClouDocAutoTest.exe)으로 실행하고, 콘솔 창만 띄우지 않는다.
         subprocess.Popen([str(Path(sys.executable).with_name("ClouDocAutoTest.exe")), __file__], creationflags=subprocess.CREATE_NO_WINDOW)
@@ -67,6 +89,9 @@ def main() -> int:
     os.environ["CLOUDOC_AUTOTEST_DATA"] = str(ROOT)
     sys.dont_write_bytecode = True
     sys.path.insert(1, str(ROOT))       # config_local.py
+    if not only_one(RESTART_WAIT):
+        tell("프로그램이 이미 실행 중입니다. 작업 표시줄에서 열려 있는 창을 확인하세요.")
+        return 1
     if not prepare() or not settings_ok():
         return 1
     try:

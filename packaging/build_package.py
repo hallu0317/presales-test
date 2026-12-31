@@ -53,6 +53,7 @@ def __getattr__(name):
     raise RuntimeError("win32ui를 쓸 수 없음")
 '''
 # Windows에 기본으로 있지만 제품 이름이 'Windows Operating System'이 아닌 것
+LONGEST_PATH = 150      # 패키지 안의 경로 길이. Windows는 전체 경로가 260자를 넘으면 압축을 풀거나 파일을 열지 못한다.
 WINDOWS_DLL = {"msi.dll", "propsys.dll", "urlmon.dll", "wininet.dll", "icuuc.dll"}       # icuuc.dll은 Windows 10 1703부터
 
 
@@ -164,6 +165,7 @@ def check(folder: Path) -> None:
     """들어가면 안 되는 파일이나 값이 있으면 zip을 만들지 않는다."""
     names = {p.name for p in folder.rglob("*")}
     bad = [n for n in ("config_local.py", "plan.json", "evidence", ".git", "output") if n in names]
+    bad += [f"경로가 너무 김: {shown}" for p in folder.rglob("*") if len(shown := str(p.relative_to(folder))) > LONGEST_PATH]
     home = [re.compile(re.escape(text.encode()), re.I) for text in (str(Path.home()), str(Path.home()).replace("\\", "/"), "192.168.3.174")]
     # 'test'처럼 흔한 글자의 일부와 겹치지 않게 낱말 전체로 찾는다. 파이썬과 라이브러리(runtime)는 설정값과 관계없다.
     values = {name: re.compile(rb"(?<![0-9A-Za-z_])" + re.escape(value.encode("utf-8")) + rb"(?![0-9A-Za-z_])") for name, value in private_values().items()}

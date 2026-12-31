@@ -88,6 +88,7 @@ ClouDoc Windows 클라이언트의 기능 테스트를 자동으로 실행하고
 
 - 서명된 원본 Python 3.12와 라이브러리를 폴더째 넣습니다. `runtime\python312._pth`가 있어 PC의 Python, 환경 변수, 사용자 패키지를 읽지 않습니다.
   exe 하나로 만드는 방식(PyInstaller 등)은 쓰지 않습니다. 서명이 없어 백신에 막히기 쉽고, 보안 정책에 등록하기도 어렵습니다. 실행 파일 이름은 `ClouDocAutoTest.exe`입니다.
+- PC에 설정된 Qt, Python 환경 변수는 이 프로그램에서만 무시하고, 두 번 실행하면 하나만 실행됩니다. (`packaging/start.py`)
 - `config_local.py`, `plan.json`, `evidence`, 저장소 기록은 넣지 않습니다. 이 PC의 경로나 `config_local.py`의 값이 들어 있으면 만들기를 멈춥니다.
 - 코드의 주석에 사내 서버 정보가 있어 `config.py`와 시작 파일 외에는 주석을 뺀 `.pyc`로 넣습니다.
 - Windows에 기본으로 없는 DLL이 필요하거나 불러오지 못하는 모듈이 있으면 만들기를 멈춥니다. 라이브러리를 추가했으면 꼭 다시 만들어 확인하세요.
